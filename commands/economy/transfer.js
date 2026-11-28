@@ -30,9 +30,9 @@ module.exports = {
             return message.reply(`❌ رصيدك ما يكفي! عندك بس **${userData.balance.toLocaleString()} ${config.currency}**.`);
         }
 
-        // تحريك الأموال
-        db.removeMoney(message.author.id, amount);
-        db.addMoney(target.id, amount);
+        if (!db.transferMoney(message.author.id, target.id, amount)) {
+            return message.reply('❌ ما تمت الحوالة كاملة؛ يمكن محفظة المستلم واصلة للحد الأعلى.');
+        }
 
         const embed = PremiumEmbedBuilder.success(
             '✅ حوّلت بنجاح!',

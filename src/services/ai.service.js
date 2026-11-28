@@ -27,6 +27,11 @@ function addContext(channelId, role, text) {
     if (arr.length > 10) arr.shift();
 }
 
+function sendAIResponse(message, text, isRandomDrop) {
+    const payload = { content: text, allowedMentions: { parse: [], repliedUser: false } };
+    return isRandomDrop ? message.channel.send(payload) : message.reply(payload);
+}
+
 // Rate Limit
 const _aiUserCooldown = new Map();
 const AI_USER_CD = 8_000; // 8 ثوانٍ بين كل رد
@@ -48,7 +53,7 @@ function checkAIRateLimit(userId) {
     return { allowed: true };
 }
 
-// الرد الذكي (NVIDIA أولاً OpenRouter كـ fallback تلقائي)
+// الرد الذكي: NVIDIA ثم Gemini ثم OpenRouter عند توفر المفاتيح
 async function handleAIReply(message, isRandomDrop = false) {
     const rateCheck = checkAIRateLimit(message.author.id);
     if (!rateCheck.allowed && !isRandomDrop) {
@@ -71,11 +76,12 @@ async function handleAIReply(message, isRandomDrop = false) {
     }
 
     const nvidiaToken = config.nvidiaApiKey;
+    const geminiToken = config.geminiApiKey;
     const openrouterToken = config.openrouterApiKey;
 
     // إذا لا يوجد أي مفتاح — خطأ
-    if (!nvidiaToken && !openrouterToken) {
-        if (!isRandomDrop) return message.reply('ماكو مفتاح AI مفعّل. ضيف NVIDIA_API_KEY أو OPENROUTER_API_KEY بملف .env.');
+    if (!nvidiaToken && !geminiToken && !openrouterToken) {
+        if (!isRandomDrop) return message.reply('ماكو مفتاح AI مفعّل. ضيف GEMINI_API_KEY أو NVIDIA_API_KEY أو OPENROUTER_API_KEY بملف .env.');
         return;
     }
 
@@ -137,16 +143,56 @@ async function handleAIReply(message, isRandomDrop = false) {
             if (answer) {
                 addContext(message.channel.id, 'user', userText || '(دردشة عشوائية)');
                 addContext(message.channel.id, 'bot', answer);
-                return isRandomDrop ? message.channel.send(answer) : message.reply(answer);
+                return sendAIResponse(message, answer, isRandomDrop);
             }
 
         } catch (nvidiaErr) {
-            appLogger.warn('[NVIDIAOpenRouter] NVIDIA فشل، جاري التحويل لـ OpenRouter...',
+            appLogger.warn('[NVIDIA] NVIDIA فشل، جاري تجربة مزود AI التالي...',
                 nvidiaErr.response?.status || nvidiaErr.message);
         }
     }
 
-    // OpenRouter كـ fallback (أو primary إذا لا يوجد NVIDIA)
+    if (geminiToken) {
+        try {
+            const response = await axios.post(
+                'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',
+                {
+                    systemInstruction: { parts: [{ text: basePrompt }] },
+                    contents: [{ role: 'user', parts: [{ text: userContent }] }],
+                    generationConfig: {
+                        maxOutputTokens: 350,
+                        temperature: 0.85,
+                        topP: 0.95,
+                    },
+                },
+                {
+                    headers: {
+                        'x-goog-api-key': geminiToken,
+                        'Content-Type': 'application/json',
+                    },
+                    timeout: 20000,
+                }
+            );
+
+            const parts = response.data?.candidates?.[0]?.content?.parts;
+            const answer = Array.isArray(parts)
+                ? parts.filter(part => part && part.thought !== true)
+                    .map(part => typeof part.text === 'string' ? part.text : '').join('').trim()
+                : '';
+
+            if (answer) {
+                clearInterval(typingInterval);
+                addContext(message.channel.id, 'user', userText || '(دردشة عشوائية)');
+                addContext(message.channel.id, 'bot', answer);
+                return sendAIResponse(message, answer, isRandomDrop);
+            }
+        } catch (geminiErr) {
+            appLogger.warn('[Gemini] فشل الرد، جاري تجربة مزود AI التالي...',
+                geminiErr.response?.status || geminiErr.message);
+        }
+    }
+
+    // OpenRouter آخر خيار خارجي إذا لم ينجح المزودان السابقان
     if (openrouterToken) {
         try {
             const response = await axios.post(
@@ -179,7 +225,7 @@ async function handleAIReply(message, isRandomDrop = false) {
                 addContext(message.channel.id, 'user', userText || '(دردشة عشوائية)');
                 addContext(message.channel.id, 'bot', answer);
                 appLogger.info('[OpenRouter] رد ناجح عبر OpenRouter');
-                return isRandomDrop ? message.channel.send(answer) : message.reply(answer);
+                return sendAIResponse(message, answer, isRandomDrop);
             }
 
         } catch (orErr) {
@@ -197,7 +243,7 @@ async function handleAIReply(message, isRandomDrop = false) {
             'يبدو الاتصال تعبان، جرّب بعد لحظة.',
             'صار خلل بالاتصال، عود جرّب بعد شوي.',
         ];
-        return message.reply(localReply || fallbackReplies[Math.floor(Math.random() * fallbackReplies.length)]);
+        return sendAIResponse(message, localReply || fallbackReplies[Math.floor(Math.random() * fallbackReplies.length)], false);
     }
 }
 

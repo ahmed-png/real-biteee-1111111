@@ -12,6 +12,7 @@ const db = require('../../utils/database');
 const config = require('../../config');
 const analytics = require('../../utils/analytics');
 const achievementsCmd = require('../main/achievements-cmd');
+const { parsePositiveInteger } = require('../../utils/validator');
 
 // الأصول المتاحة للتداول
 const ASSETS = {
@@ -163,9 +164,15 @@ module.exports = {
         if (sub === 'أسعار' || sub === 'prices' || sub === 'سوق' || !args[0]) {
             return await showMarket(message);
         } else if (sub === 'شراء' || sub === 'buy') {
-            return await buyAsset(message, args[1], parseInt(args[2]) || 1);
+            const quantity = args[2] === undefined ? 1 : parsePositiveInteger(args[2]);
+            if (quantity === null) return message.reply('❌ الكمية لازم تكون عدد صحيح موجب.');
+            return await buyAsset(message, args[1], quantity);
         } else if (sub === 'بيع' || sub === 'sell') {
-            return await sellAsset(message, args[1], parseInt(args[2]) || 'all');
+            const quantity = args[2] === undefined || ['all', 'كل', 'الكل'].includes(args[2].toLowerCase())
+                ? 'all'
+                : parsePositiveInteger(args[2]);
+            if (quantity === null) return message.reply('❌ الكمية لازم تكون عدد صحيح موجب أو `all`.');
+            return await sellAsset(message, args[1], quantity);
         } else if (sub === 'محفظة' || sub === 'portfolio') {
             return await showPortfolio(message);
         } else if (sub === 'رسم' || sub === 'chart') {
@@ -255,38 +262,56 @@ async function buyAsset(message, assetKey, quantity) {
         const assetList = Object.keys(ASSETS).join(', ');
         return message.reply(`❌ اسم الأصل مو صحيح! تگدر تختار من: \`${assetList}\``);
     }
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+        return message.reply('❌ الكمية لازم تكون عدد صحيح موجب.');
+    }
 
     const userId = message.author.id;
     const userData = db.getUserData(userId);
     const price = getPrice(assetKey);
     const totalCost = price * quantity;
+    if (!Number.isSafeInteger(totalCost) || totalCost <= 0) {
+        return message.reply('❌ قيمة العملية أكبر من الحد المسموح.');
+    }
 
     if ((userData.balance || 0) < totalCost) {
         return message.reply(`❌ رصيدك ما يكفي! تحتاج: **${totalCost.toLocaleString()} ${config.currency}**`);
     }
 
-    // تحديث المحفظة
-    const portfolio = userData.portfolio || {};
-    if (!portfolio[assetKey]) {
-        portfolio[assetKey] = { quantity: 0, avgBuyPrice: 0, totalInvested: 0 };
+    const currentHolding = userData.portfolio?.[assetKey] || {};
+    const existingQuantity = Number(currentHolding.quantity || 0);
+    if (!Number.isSafeInteger(existingQuantity) || existingQuantity < 0) {
+        return message.reply('❌ بيانات محفظتك غير صالحة؛ تواصل ويا مالك البوت.');
+    }
+    const totalQuantity = existingQuantity + quantity;
+    if (!Number.isSafeInteger(totalQuantity)) {
+        return message.reply('❌ وصلت للحد الأعلى المسموح من الوحدات.');
+    }
+    const existingAverage = Number(currentHolding.avgBuyPrice || 0);
+    const existingInvested = Number(currentHolding.totalInvested ?? (existingAverage * existingQuantity));
+    const newAverage = ((existingAverage * existingQuantity) + totalCost) / totalQuantity;
+    const newInvested = existingInvested + totalCost;
+    if (!Number.isFinite(existingAverage) || existingAverage < 0
+        || !Number.isSafeInteger(existingInvested) || existingInvested < 0
+        || !Number.isSafeInteger(newInvested)) {
+        return message.reply('❌ بيانات محفظتك غير صالحة؛ تواصل ويا مالك البوت.');
+    }
+    if (!db.removeMoney(userId, totalCost)) {
+        return message.reply('❌ ما گدرت أخصم المبلغ؛ تأكد من رصيدك وجرب مرة ثانية.');
     }
 
-    const existing = portfolio[assetKey];
-    const totalQty = existing.quantity + quantity;
-    const newAvg = ((existing.avgBuyPrice * existing.quantity) + (price * quantity)) / totalQty;
+    const portfolio = { ...(userData.portfolio || {}) };
 
     portfolio[assetKey] = {
-        quantity: totalQty,
-        avgBuyPrice: Math.floor(newAvg),
-        totalInvested: existing.totalInvested + totalCost
+        quantity: totalQuantity,
+        avgBuyPrice: Math.floor(newAverage),
+        totalInvested: newInvested
     };
 
-    db.updateFields(userId, {
-        balance: (userData.balance || 0) - totalCost,
-        portfolio
-    });
+    db.updateFields(userId, { portfolio });
     db.addTransaction(userId, 'market_buy', totalCost, `شراء ${quantity}x ${ASSETS[assetKey].name}`);
     analytics.trackEconomy('spend', totalCost, userId);
+    const newBalance = db.getUserData(userId).balance || 0;
 
     const embed = new EmbedBuilder()
         .setColor('#00FF88')
@@ -295,7 +320,8 @@ async function buyAsset(message, assetKey, quantity) {
             { name: '📦 الكمية', value: `\`${quantity}\` وحدة`, inline: true },
             { name: '💵 سعر الوحدة', value: `\`${price.toLocaleString()}\` ${config.currency}`, inline: true },
             { name: '💸 المجموع', value: `\`${totalCost.toLocaleString()}\` ${config.currency}`, inline: true },
-            { name: '📊 بمحفظتك هسه', value: `\`${totalQty}\` وحدة @ متوسط \`${Math.floor(newAvg).toLocaleString()}\``, inline: false }
+            { name: '📊 بمحفظتك هسه', value: `\`${totalQuantity}\` وحدة @ متوسط \`${Math.floor(newAverage).toLocaleString()}\``, inline: false },
+            { name: '💰 رصيدك', value: `\`${newBalance.toLocaleString()} ${config.currency}\``, inline: true }
         )
         .setTimestamp();
 
@@ -316,25 +342,42 @@ async function sellAsset(message, assetKey, quantityInput) {
     const portfolio = userData.portfolio || {};
     const holding = portfolio[assetKey];
 
-    if (!holding || holding.quantity <= 0) {
+    if (!holding || !Number.isSafeInteger(holding.quantity) || holding.quantity <= 0) {
         return message.reply(`❌ ما عندك ${ASSETS[assetKey].emoji} **${ASSETS[assetKey].name}** حتى تبيع!`);
     }
 
-    const quantity = quantityInput === 'all' ? holding.quantity : Math.min(parseInt(quantityInput) || 1, holding.quantity);
+    if (quantityInput !== 'all' && (!Number.isSafeInteger(quantityInput) || quantityInput <= 0)) {
+        return message.reply('❌ الكمية لازم تكون عدد صحيح موجب أو `all`.');
+    }
+    const quantity = quantityInput === 'all' ? holding.quantity : Math.min(quantityInput, holding.quantity);
     const price = getPrice(assetKey);
     const totalEarned = price * quantity;
-    const profitLoss = totalEarned - (holding.avgBuyPrice * quantity);
-
-    // تحديث المحفظة
-    portfolio[assetKey].quantity -= quantity;
-    if (portfolio[assetKey].quantity <= 0) {
-        delete portfolio[assetKey];
+    if (!Number.isSafeInteger(totalEarned) || totalEarned <= 0) {
+        return message.reply('❌ قيمة العملية أكبر من الحد المسموح.');
+    }
+    const walletBalance = Math.max(0, Number(userData.balance) || 0);
+    const walletSpace = Math.max(0, config.maxWalletBalance - walletBalance);
+    if (totalEarned > walletSpace) {
+        return message.reply(`❌ ما تگدر تبيع هالكمية؛ محفظتك تتحمل بس **${Math.floor(walletSpace / price)}** وحدة قبل ما توصل للحد الأعلى.`);
+    }
+    const averagePrice = Number(holding.avgBuyPrice || 0);
+    if (!Number.isFinite(averagePrice) || averagePrice < 0) {
+        return message.reply('❌ بيانات محفظتك غير صالحة؛ تواصل ويا مالك البوت.');
+    }
+    const profitLoss = totalEarned - (averagePrice * quantity);
+    const credited = db.addMoney(userId, totalEarned);
+    if (credited !== totalEarned) {
+        if (credited > 0) db.removeMoney(userId, credited);
+        return message.reply('❌ ما گدرت أضيف المبلغ كامل لمحفظتك؛ ما تمت عملية البيع.');
     }
 
-    db.updateFields(userId, {
-        balance: (userData.balance || 0) + totalEarned,
-        portfolio
-    });
+    const nextPortfolio = { ...portfolio };
+    nextPortfolio[assetKey] = { ...holding, quantity: holding.quantity - quantity };
+    if (nextPortfolio[assetKey].quantity === 0) {
+        delete nextPortfolio[assetKey];
+    }
+
+    db.updateFields(userId, { portfolio: nextPortfolio });
     db.addTransaction(userId, 'market_sell', totalEarned, `بيع ${quantity}x ${ASSETS[assetKey].name}`);
     analytics.trackEconomy('earn', totalEarned, userId);
 

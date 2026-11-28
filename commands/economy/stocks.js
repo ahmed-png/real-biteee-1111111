@@ -2,6 +2,7 @@ const { EmbedBuilder } = require('discord.js');
 const db = require('../../utils/database');
 const config = require('../../config');
 const { PremiumEmbedBuilder } = require('../../utils/embed-builder');
+const { parsePositiveInteger } = require('../../utils/validator');
 
 const stocks = {
     'AAPL': { name: 'Apple Inc.', price: 150, volatility: 0.05, trend: 0.001 },
@@ -12,12 +13,13 @@ const stocks = {
 };
 
 // Update prices every 10 minutes
-setInterval(() => {
+const priceUpdateInterval = setInterval(() => {
     for (const [symbol, stock] of Object.entries(stocks)) {
         const change = (Math.random() - 0.5) * 2 * stock.volatility + stock.trend;
         stock.price = Math.max(10, stock.price * (1 + change));
     }
 }, 10 * 60 * 1000);
+priceUpdateInterval.unref?.();
 
 module.exports = {
     name: 'stocks',
@@ -53,29 +55,38 @@ module.exports = {
 
         if (action === 'buy' || action === 'شراء') {
             const symbol = args[1]?.toUpperCase();
-            const amount = parseInt(args[2]);
+            const amount = parsePositiveInteger(args[2]);
 
             if (!symbol || !stocks[symbol]) {
                 return message.reply('❌ رمز السهم مو صحيح! اكتب: `بورصة قائمة`');
             }
 
-            if (!amount || amount <= 0) {
-                return message.reply('❌ عدد الأسهم لازم يكون أكبر من 0.');
+            if (amount === null) {
+                return message.reply('❌ عدد الأسهم لازم يكون عدد صحيح موجب.');
             }
 
             const stock = stocks[symbol];
             const totalCost = Math.floor(stock.price * amount);
+            if (!Number.isSafeInteger(totalCost) || totalCost <= 0) {
+                return message.reply('❌ قيمة العملية أكبر من الحد المسموح.');
+            }
 
             if (userData.balance < totalCost) {
                 return message.reply(`❌ ما عندك ${totalCost} ${config.currency}! رصيدك: ${userData.balance}`);
             }
 
-            userData.balance -= totalCost;
-            if (!userData.stocks) userData.stocks = {};
-            if (!userData.stocks[symbol]) userData.stocks[symbol] = 0;
-            userData.stocks[symbol] += amount;
-
-            db.updateUserData(message.author.id, userData);
+            const owned = Number(userData.stocks?.[symbol] || 0);
+            const quantity = owned + amount;
+            if (!Number.isSafeInteger(owned) || owned < 0 || !Number.isSafeInteger(quantity)) {
+                return message.reply('❌ بيانات محفظتك غير صالحة؛ تواصل ويا مالك البوت.');
+            }
+            if (!db.removeMoney(message.author.id, totalCost)) {
+                return message.reply('❌ ما گدرت أخصم المبلغ؛ تأكد من رصيدك وجرب مرة ثانية.');
+            }
+            const nextStocks = { ...(userData.stocks || {}), [symbol]: quantity };
+            const newBalance = db.getUserData(message.author.id).balance || 0;
+            db.updateUserData(message.author.id, { stocks: nextStocks });
+            db.addTransaction(message.author.id, 'stocks_buy', totalCost, `شراء ${amount} سهم من ${symbol}`);
 
             const embed = PremiumEmbedBuilder.success(
                 'اشتريت! 📈',
@@ -83,7 +94,7 @@ module.exports = {
                 [
                     { name: 'السعر', value: `${Math.floor(stock.price)} ${config.currency}`, inline: true },
                     { name: 'الإجمالي', value: `${totalCost} ${config.currency}`, inline: true },
-                    { name: 'رصيدك', value: `${userData.balance} ${config.currency}`, inline: true }
+                    { name: 'رصيدك', value: `${newBalance} ${config.currency}`, inline: true }
                 ]
             );
 
@@ -92,28 +103,42 @@ module.exports = {
 
         if (action === 'sell' || action === 'بيع') {
             const symbol = args[1]?.toUpperCase();
-            const amount = parseInt(args[2]);
+            const amount = parsePositiveInteger(args[2]);
 
             if (!symbol || !stocks[symbol]) {
                 return message.reply('❌ رمز السهم مو صحيح!');
             }
 
-            if (!amount || amount <= 0) {
-                return message.reply('❌ عدد الأسهم لازم يكون أكبر من 0.');
+            if (amount === null) {
+                return message.reply('❌ عدد الأسهم لازم يكون عدد صحيح موجب.');
             }
 
-            if (!userData.stocks || !userData.stocks[symbol] || userData.stocks[symbol] < amount) {
+            const owned = Number(userData.stocks?.[symbol] || 0);
+            if (!Number.isSafeInteger(owned) || owned < amount) {
                 return message.reply(`❌ ما عندك ${amount} سهم من ${symbol}!`);
             }
 
             const stock = stocks[symbol];
             const totalValue = Math.floor(stock.price * amount);
+            if (!Number.isSafeInteger(totalValue) || totalValue <= 0) {
+                return message.reply('❌ قيمة العملية أكبر من الحد المسموح.');
+            }
+            const walletSpace = Math.max(0, config.maxWalletBalance - (Number(userData.balance) || 0));
+            if (totalValue > walletSpace) {
+                return message.reply('❌ محفظتك قريبة من الحد الأعلى؛ اصرف أو أودع جزء من رصيدك قبل البيع.');
+            }
 
-            userData.balance += totalValue;
-            userData.stocks[symbol] -= amount;
-            if (userData.stocks[symbol] === 0) delete userData.stocks[symbol];
+            const credited = db.addMoney(message.author.id, totalValue);
+            if (credited !== totalValue) {
+                if (credited > 0) db.removeMoney(message.author.id, credited);
+                return message.reply('❌ ما گدرت أضيف المبلغ كامل لمحفظتك؛ ما تمت عملية البيع.');
+            }
 
-            db.updateUserData(message.author.id, userData);
+            const nextStocks = { ...userData.stocks, [symbol]: owned - amount };
+            if (nextStocks[symbol] === 0) delete nextStocks[symbol];
+            const newBalance = db.getUserData(message.author.id).balance || 0;
+            db.updateUserData(message.author.id, { stocks: nextStocks });
+            db.addTransaction(message.author.id, 'stocks_sell', totalValue, `بيع ${amount} سهم من ${symbol}`);
 
             const embed = PremiumEmbedBuilder.success(
                 'بعت! 💰',
@@ -121,7 +146,7 @@ module.exports = {
                 [
                     { name: 'السعر', value: `${Math.floor(stock.price)} ${config.currency}`, inline: true },
                     { name: 'الإجمالي', value: `${totalValue} ${config.currency}`, inline: true },
-                    { name: 'رصيدك', value: `${userData.balance} ${config.currency}`, inline: true }
+                    { name: 'رصيدك', value: `${newBalance} ${config.currency}`, inline: true }
                 ]
             );
 

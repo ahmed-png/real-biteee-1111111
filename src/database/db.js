@@ -199,10 +199,14 @@ function removeMoneyFromBank(userId, amount) {
 
 function transferMoney(fromId, toId, amount) {
     if (!Number.isFinite(amount) || amount <= 0 || fromId === toId) return false;
+    const recipient = getUserData(toId);
+    if ((recipient.balance || 0) > LIMITS.MAX_WALLET - amount) return false;
     if (!removeMoney(fromId, amount)) return false;
     const added = addMoney(toId, amount);
-    if (added < amount) {
-        addMoney(fromId, amount - added); // إرجاع الفائض
+    if (added !== amount) {
+        if (added > 0) removeMoney(toId, added);
+        addMoney(fromId, amount);
+        return false;
     }
     return true;
 }

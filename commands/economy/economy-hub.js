@@ -621,8 +621,9 @@ async function handleEcoModal(interaction) {
         const targetUser = await interaction.client.users.fetch(targetId).catch(() => null);
         if (!targetUser) return interaction.reply({ content: '❌ ما لكيت هالشخص!', flags: MessageFlags.Ephemeral });
 
-        db.removeMoney(userId, amount);
-        db.addMoney(targetId, amount);
+        if (!db.transferMoney(userId, targetId, amount)) {
+            return interaction.reply({ content: '❌ ما تمت الحوالة كاملة؛ يمكن محفظة المستلم واصلة للحد الأعلى.', flags: MessageFlags.Ephemeral });
+        }
         db.addTransaction(userId, 'transfer_out', amount, `إلى: ${targetUser.username}`);
         db.addTransaction(targetId, 'transfer_in', amount, `من: ${interaction.user.username}`);
 

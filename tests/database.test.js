@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const mongoDb = require('../src/database/db');
 const legacyDb = require('../utils/database');
-const { Guild } = require('../src/database/models');
+const { Guild, User } = require('../src/database/models');
 
 test('MongoDB database exposes the compatibility API', () => {
     assert.equal(typeof mongoDb.getUserData, 'function');
@@ -18,6 +18,26 @@ test('money operations reject invalid amounts without touching storage', () => {
     assert.equal(mongoDb.addMoney('test-invalid-amount', -10), 0);
     assert.equal(mongoDb.removeMoney('test-invalid-amount', 0), false);
     assert.equal(mongoDb.transferMoney('same-user', 'same-user', 10), false);
+});
+
+test('wallet transfers roll back when the recipient cannot receive the full amount', async t => {
+    let writeCount = 0;
+    t.mock.method(User, 'updateOne', () => {
+        writeCount++;
+        return Promise.resolve();
+    });
+    const suffix = Date.now();
+    const senderId = `transfer-sender-${suffix}`;
+    const recipientId = `transfer-recipient-${suffix}`;
+
+    mongoDb.updateUserData(senderId, { balance: 1000 });
+    mongoDb.updateUserData(recipientId, { balance: 4_999_999 });
+
+    assert.equal(mongoDb.transferMoney(senderId, recipientId, 100), false);
+    assert.equal(mongoDb.getUserData(senderId).balance, 1000);
+    assert.equal(mongoDb.getUserData(recipientId).balance, 4_999_999);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(writeCount > 0);
 });
 
 test('legacy loadDatabase reads the MongoDB cache interface', () => {

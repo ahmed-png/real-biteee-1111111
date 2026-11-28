@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 const database = require('../utils/database');
 const coreDatabase = require('../src/database/db');
 const miniGames = require('../commands/games/minigames');
+const marketCommand = require('../commands/economy/market');
+const stocksCommand = require('../commands/economy/stocks');
 
 function loadCasinoCommand(t) {
     const commandPath = require.resolve('../commands/economy/casino');
@@ -171,4 +173,59 @@ test('mini-game penalty reports no debit when the balance is empty or debit fail
 
     balance = 25;
     assert.equal(miniGames.chargeGamePenalty('player', 25), 0);
+});
+
+test('simulated market commands reject invalid trade quantities without changing balances or holdings', async t => {
+    const mutations = [];
+    t.mock.method(database, 'getUserData', () => ({
+        balance: 1000,
+        portfolio: { gold: { quantity: 2, avgBuyPrice: 5000, totalInvested: 10000 } },
+        stocks: { AAPL: 2 },
+    }));
+    t.mock.method(database, 'removeMoney', (...args) => { mutations.push(['remove', ...args]); return true; });
+    t.mock.method(database, 'addMoney', (...args) => { mutations.push(['add', ...args]); return args[1]; });
+    t.mock.method(database, 'updateFields', (...args) => mutations.push(['fields', ...args]));
+    t.mock.method(database, 'updateUserData', (...args) => mutations.push(['user', ...args]));
+
+    const replies = [];
+    const message = {
+        author: { id: 'paper-trader' },
+        async reply(content) { replies.push(content); },
+    };
+
+    for (const quantity of ['0', '-1', '1.5', '2shares']) {
+        await marketCommand.execute(message, ['buy', 'gold', quantity]);
+        await marketCommand.execute(message, ['sell', 'gold', quantity]);
+        await stocksCommand.execute(message, ['buy', 'AAPL', quantity]);
+        await stocksCommand.execute(message, ['sell', 'AAPL', quantity]);
+    }
+
+    assert.equal(replies.length, 16);
+    assert.deepEqual(mutations, []);
+});
+
+test('simulated asset sales refuse proceeds that would exceed the wallet cap', async t => {
+    const user = {
+        balance: 4_999_999,
+        portfolio: { gold: { quantity: 1, avgBuyPrice: 5000, totalInvested: 5000 } },
+        stocks: { AAPL: 1 },
+    };
+    const mutations = [];
+    t.mock.method(database, 'getUserData', () => user);
+    t.mock.method(database, 'addMoney', (...args) => { mutations.push(['add', ...args]); return 1; });
+    t.mock.method(database, 'removeMoney', (...args) => { mutations.push(['remove', ...args]); return true; });
+    t.mock.method(database, 'updateFields', (...args) => mutations.push(['fields', ...args]));
+    t.mock.method(database, 'updateUserData', (...args) => mutations.push(['user', ...args]));
+
+    const replies = [];
+    const message = {
+        author: { id: 'wallet-limit-trader' },
+        async reply(content) { replies.push(content); },
+    };
+
+    await marketCommand.execute(message, ['sell', 'gold', 'all']);
+    await stocksCommand.execute(message, ['sell', 'AAPL', '1']);
+
+    assert.equal(replies.length, 2);
+    assert.deepEqual(mutations, []);
 });

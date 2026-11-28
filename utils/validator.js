@@ -41,6 +41,12 @@ function isPositiveInteger(val, min = 1, max = Infinity) {
     return Number.isInteger(n) && n >= min && n <= max;
 }
 
+function parsePositiveInteger(value) {
+    if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
+    const number = Number(value);
+    return Number.isSafeInteger(number) && number > 0 ? number : null;
+}
+
 /**
  * تنظيف نص مستخدم: إزالة mention formatting وتحديد الطول.
  *
@@ -98,6 +104,7 @@ function checkSufficientFunds(userData, amount, source = 'balance') {
 module.exports = {
     parseAmount,
     isPositiveInteger,
+    parsePositiveInteger,
     sanitizeText,
     resolveUser,
     checkSufficientFunds,

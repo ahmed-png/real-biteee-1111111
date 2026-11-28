@@ -37,6 +37,7 @@ const userSchema = new mongoose.Schema({
     dailyBoostUntil: { type: Number, default: null },
     profileColor: { type: String, default: null },
     investments: { type: mongoose.Schema.Types.Mixed, default: {} },
+    paperTrading: { type: mongoose.Schema.Types.Mixed, default: null },
     
     // Stats (كانت في جدول منفصل)
     stats: {
