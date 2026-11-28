@@ -279,9 +279,10 @@ const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
 
-let mode = 'solo', running = false, frameCount = 0;
+let mode = 'solo', running = false, frameCount = 0, gameFrame = null;
 let score = 0, wave = 1, lives = 3, highScore = 0;
 let roomId = null, socket = null, myId = null, isHost = false;
+let waveTimeout = null;
 
 function setErr(msg) {
   document.getElementById('errMsg').textContent = msg;
@@ -466,6 +467,8 @@ function getName() {
 
 // ── Launch Game ────────────────────────────────────────────────
 function launchGame() {
+  clearTimeout(waveTimeout);
+  waveTimeout = null;
   document.getElementById('lobby').style.display = 'none';
   document.getElementById('gameArea').style.display = 'flex';
   document.getElementById('overlay').style.display = 'none';
@@ -486,7 +489,7 @@ function launchGame() {
 
   createWave(wave);
   running = true;
-  requestAnimationFrame(gameLoop);
+  scheduleGameLoop();
 }
 
 function createWave(n) {
@@ -543,14 +546,21 @@ function maybeDropWeapon(x, y) {
 // ── Game Loop ──────────────────────────────────────────────────
 let shootCooldown = 0;
 
+function scheduleGameLoop() {
+  if (running && gameFrame === null) {
+    gameFrame = requestAnimationFrame(gameLoop);
+  }
+}
+
 function gameLoop() {
+  gameFrame = null;
   if (!running) return;
   frameCount++;
 
   update();
   render();
 
-  requestAnimationFrame(gameLoop);
+  scheduleGameLoop();
 }
 
 function update() {
@@ -651,7 +661,11 @@ function update() {
           wave++;
           bossObj = null;
           updateHUD();
-          setTimeout(() => createWave(wave), 1000);
+          clearTimeout(waveTimeout);
+          waveTimeout = setTimeout(() => {
+            waveTimeout = null;
+            if (running) createWave(wave);
+          }, 1000);
         }
       }
     });
@@ -871,7 +885,14 @@ function updateHUD() {
 }
 
 function gameOver() {
+  if (!running) return;
   running = false;
+  clearTimeout(waveTimeout);
+  waveTimeout = null;
+  if (gameFrame !== null) {
+    cancelAnimationFrame(gameFrame);
+    gameFrame = null;
+  }
   document.getElementById('overlay').style.display = 'flex';
   document.getElementById('ovTitle').textContent = '💀 تدمرت سفينتك!';
   document.getElementById('ovTitle').className = 'ov-title ov-red';
@@ -883,10 +904,16 @@ function restart() {
 }
 
 function toLobby() {
+  clearTimeout(waveTimeout);
+  waveTimeout = null;
   document.getElementById('overlay').style.display = 'none';
   document.getElementById('gameArea').style.display = 'none';
   document.getElementById('lobby').style.display = 'flex';
   running = false;
+  if (gameFrame !== null) {
+    cancelAnimationFrame(gameFrame);
+    gameFrame = null;
+  }
 }
 
 // URL Params support (Discord direct link)

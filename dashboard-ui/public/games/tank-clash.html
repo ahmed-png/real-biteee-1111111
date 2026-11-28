@@ -269,7 +269,7 @@ const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
 
-let mode = 'solo', running = false, frameCount = 0;
+let mode = 'solo', running = false, frameCount = 0, gameFrame = null;
 let kills = 0, timeLeft = 180, timerInterval = null;
 let roomId = null, socket = null, myId = null, isHost = false;
 
@@ -447,7 +447,7 @@ function launchMultiGame() {
   document.getElementById('gameArea').style.display = 'flex';
   document.getElementById('overlay').style.display = 'none';
   running = true;
-  requestAnimationFrame(gameLoop);
+  scheduleGameLoop();
 }
 
 // ── Launch Game (Solo / Bot) ───────────────────────────────────
@@ -480,7 +480,7 @@ function launchGame() {
   }, 1000);
 
   running = true;
-  requestAnimationFrame(gameLoop);
+  scheduleGameLoop();
 }
 
 function createTank(x, y, color, name, isBot, angle) {
@@ -520,14 +520,21 @@ function spawnParticles(x, y, color, count = 12) {
 }
 
 // ── Game Loop ──────────────────────────────────────────────────
+function scheduleGameLoop() {
+  if (running && gameFrame === null) {
+    gameFrame = requestAnimationFrame(gameLoop);
+  }
+}
+
 function gameLoop() {
+  gameFrame = null;
   if (!running) return;
   frameCount++;
 
   update();
   render();
 
-  requestAnimationFrame(gameLoop);
+  scheduleGameLoop();
 }
 
 function update() {
@@ -821,7 +828,12 @@ function checkEndGame() {
 }
 
 function gameOver(isWin = false) {
+  if (!running) return;
   running = false;
+  if (gameFrame !== null) {
+    cancelAnimationFrame(gameFrame);
+    gameFrame = null;
+  }
   clearInterval(timerInterval);
   document.getElementById('overlay').style.display = 'flex';
   const title = document.getElementById('ovTitle');
@@ -844,6 +856,10 @@ function toLobby() {
   document.getElementById('gameArea').style.display = 'none';
   document.getElementById('lobby').style.display = 'flex';
   running = false;
+  if (gameFrame !== null) {
+    cancelAnimationFrame(gameFrame);
+    gameFrame = null;
+  }
   clearInterval(timerInterval);
 }
 

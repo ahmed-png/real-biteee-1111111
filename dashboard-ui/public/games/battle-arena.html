@@ -425,6 +425,9 @@ let roomId = null, myId = null;
 let mode = 'solo', gameType = 'battle';
 let gameState = null;
 let started = false;
+let renderFrame = null;
+let inputListenersAttached = false;
+let resizeListenerAttached = false;
 let myDead = false;
 let respawnInterval = null;
 
@@ -608,6 +611,7 @@ function updateLobbyPlayers(players) {
 // GAME INIT
 // ════════════════════════════════════════════════
 function startGame() {
+  if (started) return;
   document.getElementById('lobby').style.display = 'none';
   document.getElementById('gameOverOverlay').style.display = 'none';
   document.getElementById('gameArea').style.display = 'flex';
@@ -617,16 +621,19 @@ function startGame() {
   ctx = canvas.getContext('2d');
 
   resizeCanvas();
-  window.addEventListener('resize', resizeCanvas);
+  if (!resizeListenerAttached) {
+    window.addEventListener('resize', resizeCanvas);
+    resizeListenerAttached = true;
+  }
 
-  // Input
-  setupInput();
+  if (!inputListenersAttached) {
+    setupInput();
+    inputListenersAttached = true;
+  }
 
-  // Send input loop
+  clearInterval(inputSendInterval);
   inputSendInterval = setInterval(sendInput, 50);
-
-  // Render loop
-  requestAnimationFrame(renderLoop);
+  scheduleRenderLoop();
 }
 
 function resizeCanvas() {
@@ -718,11 +725,18 @@ function processSnapshot(snap) {
 // RENDER LOOP
 // ════════════════════════════════════════════════
 let frameCount = 0;
+function scheduleRenderLoop() {
+  if (started && renderFrame === null) {
+    renderFrame = requestAnimationFrame(renderLoop);
+  }
+}
+
 function renderLoop() {
+  renderFrame = null;
   if (!started) return;
-  requestAnimationFrame(renderLoop);
   frameCount++;
   draw();
+  scheduleRenderLoop();
 }
 
 function draw() {
@@ -1080,8 +1094,14 @@ document.addEventListener('keydown', e => {
 
 // ─── Game Over ──────────────────────────────────────────────────
 function handleGameOver(winner) {
+  if (!started) return;
   started = false;
   clearInterval(inputSendInterval);
+  inputSendInterval = null;
+  if (renderFrame !== null) {
+    cancelAnimationFrame(renderFrame);
+    renderFrame = null;
+  }
   document.getElementById('gameOverOverlay').style.display = 'flex';
 
   const isMe = winner && (
@@ -1112,7 +1132,6 @@ function restartGame() {
   gameState = null; particles.length = 0;
   prevPlayerStates = {};
   if (socket && roomId) {
-    started = true;
     socket.emit('createRoom', { gameType: 'battle', mode, username: getUsername(), avatar: null });
   }
 }
@@ -1124,6 +1143,12 @@ function goLobby() {
   document.getElementById('step1').style.display = 'flex';
   document.getElementById('step2').style.display = 'none';
   started = false; gameState = null; particles.length = 0;
+  clearInterval(inputSendInterval);
+  inputSendInterval = null;
+  if (renderFrame !== null) {
+    cancelAnimationFrame(renderFrame);
+    renderFrame = null;
+  }
 }
 
 function leaveGame() {

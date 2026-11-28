@@ -922,8 +922,51 @@ function mountGameServer(httpServer) {
     io.on('connection', socket => {
         let currentRoomId = null;
 
+        function leaveCurrentRoom() {
+            if (!currentRoomId) return;
+
+            const roomId = currentRoomId;
+            currentRoomId = null;
+            socket.leave(roomId);
+
+            const room = rooms.get(roomId);
+            if (!room) return;
+
+            room.players?.delete(socket.id);
+            room.tanks?.delete(socket.id);
+            room.snakes?.delete(socket.id);
+            if (room.playerIds) {
+                room.playerIds = room.playerIds.filter(id => id !== socket.id);
+            }
+
+            io.to(roomId).emit('playerLeft', { id: socket.id });
+
+            const remaining = [
+                ...(room.players?.values() || []),
+                ...(room.tanks?.values() || []),
+                ...(room.snakes?.values() || []),
+            ].filter(player => !player.isBot);
+
+            if (room.hostId === socket.id && remaining.length > 0) {
+                room.hostId = remaining[0].id;
+            }
+
+            if (remaining.length === 0) {
+                clearTimeout(room.startTimeout);
+                room.startTimeout = null;
+                stopRoomTick(room);
+                rooms.delete(roomId);
+            }
+        }
+
         // Create Room
         socket.on('createRoom', ({ gameType, mode, username, avatar }) => {
+            if (!['battle', 'tank', 'snake', 'space', 'memory', 'cyber'].includes(gameType)) {
+                return socket.emit('error', { msg: 'نوع اللعبة غير مدعوم' });
+            }
+
+            leaveCurrentRoom();
+
             let room;
             const name = (username || 'Player').substring(0, 20);
             const av = avatar || null;
@@ -961,7 +1004,9 @@ function mountGameServer(httpServer) {
 
             // Auto-start solo/bot modes
             if (mode === 'solo' || mode === 'bot') {
-                setTimeout(() => {
+                room.startTimeout = setTimeout(() => {
+                    room.startTimeout = null;
+                    if (rooms.get(room.id) !== room || room.state !== 'waiting') return;
                     room.state = 'playing';
                     io.to(room.id).emit('gameStarted', { roomId: room.id });
                     if (gameType === 'battle') startBattleTick(room, io);
@@ -977,11 +1022,14 @@ function mountGameServer(httpServer) {
             const room = rooms.get(roomId?.toUpperCase());
             if (!room) return socket.emit('error', { msg: '❌ الغرفة غير موجودة!' });
             if (room.state !== 'waiting') return socket.emit('error', { msg: '⏳ اللعبة بدأت بالفعل' });
+            if (currentRoomId === room.id) return;
 
             const currentCount = room.players?.size || room.tanks?.size || room.snakes?.size || 0;
             if (currentCount >= room.maxPlayers) {
                 return socket.emit('error', { msg: '👥 الغرفة ممتلئة!' });
             }
+
+            leaveCurrentRoom();
 
             const name = (username || 'Player').substring(0, 20);
             const color = COLORS[currentCount % COLORS.length];
@@ -1010,7 +1058,7 @@ function mountGameServer(httpServer) {
                 room.players.set(socket.id, { id: socket.id, username: name, color, score: 0, y: 0, alive: true });
             }
 
-            currentRoomId = roomId.toUpperCase();
+            currentRoomId = room.id;
             socket.join(currentRoomId);
 
             socket.emit('roomJoined', {
@@ -1036,6 +1084,8 @@ function mountGameServer(httpServer) {
             const room = rooms.get(roomId);
             if (!room || room.hostId !== socket.id) return;
             if (room.state !== 'waiting') return;
+            clearTimeout(room.startTimeout);
+            room.startTimeout = null;
             room.state = 'playing';
 
             io.to(room.id).emit('gameStarted', { roomId: room.id, deck: room.deck || null });
@@ -1134,26 +1184,7 @@ function mountGameServer(httpServer) {
 
         // Disconnect
         socket.on('disconnect', () => {
-            if (!currentRoomId) return;
-            const room = rooms.get(currentRoomId);
-            if (!room) return;
-
-            if (room.players) room.players.delete(socket.id);
-            if (room.tanks) room.tanks.delete(socket.id);
-            if (room.snakes) room.snakes.delete(socket.id);
-
-            io.to(currentRoomId).emit('playerLeft', { id: socket.id });
-
-            const remaining = [
-                ...(room.players?.values() || []),
-                ...(room.tanks?.values() || []),
-                ...(room.snakes?.values() || []),
-            ].filter(p => !p.isBot);
-
-            if (remaining.length === 0) {
-                stopRoomTick(room);
-                rooms.delete(currentRoomId);
-            }
+            leaveCurrentRoom();
         });
     });
 

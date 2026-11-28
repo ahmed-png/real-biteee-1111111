@@ -208,11 +208,24 @@ let myMode='solo', myDiff=8, myRoomId=null, myId=null, socket=null, isHost=false
 let cards=[], flipped=[], matched=[], moves=0, pairs=0, timeStart=0, timerInt=null, locked=false;
 let myTurn=true, myMatches=0, botMatches=0;
 let botMemory={}, botFlippedLast=null;
+const pendingTimeouts = new Set();
 // Multiplayer
 let multiCards=[], multiPlayers=[], multiTurn=null, multiScores={};
 
 function getName(){ return (document.getElementById('nameInp').value||'').trim()||'لاعب'; }
 function setErr(m){ document.getElementById('errMsg').textContent=m; }
+function scheduleGameTimeout(callback, delay){
+  const timeout=setTimeout(()=>{
+    pendingTimeouts.delete(timeout);
+    callback();
+  },delay);
+  pendingTimeouts.add(timeout);
+  return timeout;
+}
+function clearGameTimeouts(){
+  pendingTimeouts.forEach(clearTimeout);
+  pendingTimeouts.clear();
+}
 
 // ── Mode / Diff ────────────────────────────────────────────────
 function pickMode(el,m){
@@ -236,8 +249,12 @@ function startLocal(){
 }
 
 function initLocalGame(n){
+  clearGameTimeouts();
   cards=[]; flipped=[]; matched=[]; moves=0; pairs=0; locked=false;
   myMatches=0; botMatches=0; myTurn=true; botMemory={};
+  document.getElementById('hMoves').textContent='0';
+  document.getElementById('hMatches').textContent='0';
+  document.getElementById('hTime').textContent='0';
   document.getElementById('hTurn').textContent = myMode==='bot'?'أنت':'—';
   document.getElementById('hTurn').style.color = 'var(--green)';
 
@@ -291,7 +308,7 @@ function flipCard(id, isPlayer){
   if(flipped.length===2){
     locked=true; moves++;
     document.getElementById('hMoves').textContent=moves;
-    setTimeout(()=>checkMatch(isPlayer), 600);
+    scheduleGameTimeout(()=>checkMatch(isPlayer), 600);
   }
 }
 
@@ -314,9 +331,9 @@ function checkMatch(isPlayer){
     // Wrong
     [a,b].forEach(id=>{
       const el=document.querySelector(`.mem-card[data-id="${id}"]`);
-      if(el){el.classList.add('wrong');setTimeout(()=>el.classList.remove('wrong'),400);}
+      if(el){el.classList.add('wrong');scheduleGameTimeout(()=>el.classList.remove('wrong'),400);}
     });
-    setTimeout(()=>{
+    scheduleGameTimeout(()=>{
       cards[a].flipped=cards[b].flipped=false;
       document.querySelector(`.mem-card[data-id="${a}"]`)?.classList.remove('flipped');
       document.querySelector(`.mem-card[data-id="${b}"]`)?.classList.remove('flipped');
@@ -332,7 +349,7 @@ function checkMatch(isPlayer){
 }
 
 function schedBotTurn(){
-  setTimeout(()=>botTurn(),900);
+  scheduleGameTimeout(()=>botTurn(),900);
 }
 
 function botTurn(){
@@ -350,7 +367,7 @@ function botTurn(){
       if(botMemory[ki]===botMemory[kj]&&ki!==kj){
         // Bot found a match!
         flipCard(ki,false);
-        setTimeout(()=>{ if(!cards[kj].matched) flipCard(kj,false); },400);
+        scheduleGameTimeout(()=>{ if(!cards[kj].matched) flipCard(kj,false); },400);
         found=true;
       }
     }
@@ -362,7 +379,7 @@ function botTurn(){
     const random1=unknown.length>0?unknown[Math.floor(Math.random()*unknown.length)]:unmatched[Math.floor(Math.random()*unmatched.length)];
     flipCard(random1.id,false);
     botMemory[random1.id]=random1.sym;
-    setTimeout(()=>{
+    scheduleGameTimeout(()=>{
       const unknown2=unmatched.filter(c=>!c.flipped&&c.id!==random1.id);
       if(!unknown2.length) return;
       // Check if any memory card matches random1
@@ -376,6 +393,7 @@ function botTurn(){
 
 function endLocal(){
   clearInterval(timerInt);
+  clearGameTimeouts();
   const time=Math.floor((Date.now()-timeStart)/1000);
   const winOverlay=document.getElementById('winOverlay');
   winOverlay.style.display='flex';
@@ -401,6 +419,7 @@ function restartGame(){
 
 function goLobby(){
   clearInterval(timerInt);
+  clearGameTimeouts();
   document.getElementById('winOverlay').style.display='none';
   document.getElementById('gameArea').style.display='none';
   document.getElementById('lobby').style.display='flex';
