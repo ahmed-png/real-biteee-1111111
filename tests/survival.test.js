@@ -77,3 +77,38 @@ test('automatic aim targets the nearest enemy', () => {
     game.enemies = [{ x: 480, y: 370 }, { x: 560, y: 270 }];
     assert.equal(engine.nearestAngle(game), 0);
 });
+
+test('level-ups pause the fight until a valid upgrade is selected', () => {
+    const game = engine.createGame(() => 0.5);
+    game.enemies.push({
+        x: 530, y: 270, hp: 1, maxHp: 1, type: 0, hit: 0,
+        radius: 16, speed: 0, damage: 0, score: 10, xp: 80,
+    });
+
+    engine.step(game, { ...idle, fire: true, angle: 0 }, 0.05);
+
+    assert.equal(game.status, 'upgrade');
+    assert.equal(game.player.level, 2);
+    assert.equal(game.player.xp, 0);
+    assert.equal(game.upgradeChoices.length, 3);
+    assert.equal(engine.applyUpgrade(game, 'not-an-option'), false);
+    const selectedUpgrade = game.upgradeChoices[0];
+    assert.equal(engine.applyUpgrade(game, selectedUpgrade.id), true);
+    assert.equal(game.player.upgrades[selectedUpgrade.id], 1);
+    assert.equal(game.status, 'playing');
+});
+
+test('every fifth wave opens with a scaled boss enemy', () => {
+    const game = engine.createGame(() => 0.5);
+    game.wave = 5;
+    game.pending = 1;
+    game.spawnTimer = 0;
+
+    engine.step(game, idle, 0.01);
+
+    assert.equal(game.enemies.length, 1);
+    assert.equal(game.enemies[0].boss, true);
+    assert.equal(game.enemies[0].maxHp, 260);
+    assert.equal(game.enemies[0].score, 100);
+    assert.ok(game.events.includes('boss'));
+});

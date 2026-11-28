@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const database = require('../utils/database');
 const coreDatabase = require('../src/database/db');
+const miniGames = require('../commands/games/minigames');
 
 function loadCasinoCommand(t) {
     const commandPath = require.resolve('../commands/economy/casino');
@@ -137,4 +138,37 @@ test('tournaments reject negative fees and do not register players when a fee de
     assert.equal(tournament.prizePool, 0);
     assert.equal(tournament.participants.length, 0);
     tournamentSystem.activeTournaments.delete(tournamentId);
+});
+
+test('speed challenge requires an exact normalized answer', () => {
+    assert.equal(miniGames.isCorrectSpeedAnswer(' أَلْقَاهِرَة! ', 'القاهرة'), true);
+    assert.equal(miniGames.isCorrectSpeedAnswer('مو القاهرة', 'القاهرة'), false);
+});
+
+test('mini-game penalties and rewards report only the amount actually transferred', t => {
+    const debits = [];
+    const transactions = [];
+    t.mock.method(database, 'getUserData', () => ({ balance: 35 }));
+    t.mock.method(database, 'removeMoney', (_userId, amount) => {
+        debits.push(amount);
+        return true;
+    });
+    t.mock.method(database, 'addMoney', (_userId, amount) => Math.min(amount, 12));
+    t.mock.method(database, 'addTransaction', (_userId, type, amount) => transactions.push({ type, amount }));
+
+    assert.equal(miniGames.chargeGamePenalty('player', 100), 35);
+    assert.equal(miniGames.awardGameReward('player', 50, 'mini', 'reward'), 12);
+    assert.deepEqual(debits, [35]);
+    assert.deepEqual(transactions, [{ type: 'mini', amount: 12 }]);
+});
+
+test('mini-game penalty reports no debit when the balance is empty or debit fails', t => {
+    let balance = 0;
+    let debitSucceeds = false;
+    t.mock.method(database, 'getUserData', () => ({ balance }));
+    t.mock.method(database, 'removeMoney', () => debitSucceeds);
+    assert.equal(miniGames.chargeGamePenalty('player', 100), 0);
+
+    balance = 25;
+    assert.equal(miniGames.chargeGamePenalty('player', 25), 0);
 });

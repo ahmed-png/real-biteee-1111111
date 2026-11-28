@@ -460,7 +460,12 @@ function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random
 // URL params
 window.addEventListener('DOMContentLoaded',()=>{
   const p=new URLSearchParams(window.location.search);
-  if(p.get('name')) document.getElementById('nameInp').value=p.get('name');
+  if(p.get('name')) document.getElementById('nameInp').value=p.get('name').slice(0,12);
+  const mode=p.get('mode');
+  if(mode==='multi'||mode==='bot'){
+    const modeButton=document.querySelector(`.mode-btn[data-m="${mode}"]`);
+    if(modeButton) pickMode(modeButton,mode);
+  }
 });
 </script>
 </body>

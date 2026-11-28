@@ -516,6 +516,13 @@ function adjustColor(h,a){const r=/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.ex
 
 // ── Init ──────────────────────────────────────────────────────
 setupKeys();
+const launchParams=new URLSearchParams(window.location.search);
+if(launchParams.get('name')) document.getElementById('nameInp').value=launchParams.get('name').slice(0,12);
+const launchMode=launchParams.get('mode');
+if(launchMode==='multi'||launchMode==='bot'){
+  const modeButton=document.querySelector(`.mode-btn[data-m="${launchMode}"]`);
+  if(modeButton) pickMode(modeButton,launchMode);
+}
 if(myMode==='bot') resetBot();
 // Render empty canvas on load
 drawBg(); drawGrid();

@@ -18,8 +18,13 @@
     <div class="hud" aria-live="polite">
       <span>الصحة <strong id="health">100</strong></span>
       <span>الموجة <strong id="wave">0</strong></span>
+      <span>المستوى <strong id="level">1</strong></span>
       <span>النقاط <strong id="score">0</strong></span>
+      <span>أفضل نتيجة <strong id="best">0</strong></span>
       <span>السلاح <strong id="weapon">بندقية</strong></span>
+    </div>
+    <div id="xp-track" class="xp-track" role="progressbar" aria-label="خبرة اللاعب" aria-valuemin="0" aria-valuemax="80" aria-valuenow="0">
+      <div id="xp-bar"></div><span id="xp-label">الخبرة 0 / 80</span>
     </div>
     <div class="stage">
       <canvas id="game" width="960" height="540" tabindex="-1" aria-label="ساحة لعبة النجاة"></canvas>
@@ -32,6 +37,10 @@
           <button id="start" type="button">ابدأ اللعب</button>
         </div>
       </div>
+      <section id="upgrade-panel" class="upgrade-panel" aria-live="polite" hidden>
+        <div class="upgrade-heading"><span class="eyebrow">LEVEL UP</span><h2>اختار تطويرتك</h2><p>وقفنا المعركة شويّة — اختار شنو يناسب طريقتك.</p></div>
+        <div id="upgrade-options" class="upgrade-options"></div>
+      </section>
     </div>
     <div class="weapons" aria-label="اختيار السلاح">
       <button type="button" data-weapon="0" aria-pressed="true">1 · بندقية</button>
@@ -48,7 +57,7 @@
       <button class="fire" data-key="fire" aria-label="إطلاق">إطلاق</button>
     </div>
   </section>
-  <p class="footnote">لعبة فردية · لا تتطلب إضافات أو مفاتيح API · النتائج لا تُحفظ بعد إغلاق الصفحة</p>
+  <p class="footnote">لعبة فردية · لا تحتاج إضافات أو مفاتيح API · أفضل نتيجة تنحفظ بهذا المتصفح فقط</p>
 </main>
 </body>
 </html>

@@ -11,6 +11,26 @@ const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags
 const db = require('../../utils/database');
 const config = require('../../config');
 const achievementsCmd = require('../main/achievements-cmd');
+const appLogger = require('../../utils/app-logger');
+const { normalizeIraqiText } = require('../../utils/iraqi-responses');
+
+function isCorrectSpeedAnswer(answer, expected) {
+    return normalizeIraqiText(answer) === normalizeIraqiText(expected);
+}
+
+function chargeGamePenalty(userId, requestedAmount) {
+    if (!Number.isFinite(requestedAmount) || requestedAmount <= 0) return 0;
+    const balance = Number(db.getUserData(userId)?.balance) || 0;
+    const amount = Math.min(balance, requestedAmount);
+    return amount > 0 && db.removeMoney(userId, amount) ? amount : 0;
+}
+
+function awardGameReward(userId, requestedAmount, type, description) {
+    if (!Number.isFinite(requestedAmount) || requestedAmount <= 0) return 0;
+    const amount = db.addMoney(userId, requestedAmount);
+    if (amount > 0) db.addTransaction(userId, type, amount, description);
+    return amount;
+}
 
 // ─── لعبة تسلسل الأرقام (Number Bomb) ──────────────────────────────────────
 const activeBombs = new Map(); // channelId -> { target, current, players }
@@ -34,89 +54,104 @@ async function playNumberBomb(message) {
             '> المجموع هسه: **0**',
         ].join('\n'))
         .addFields({ name: '🎯 الهدف', value: `||**${target}**|| (يبقى مخفي لآخر لحظة!)`, inline: true })
-        .setFooter({ text: '⏰ كل لاعب عنده 15 ثانية يرد' });
+        .setFooter({ text: '⏰ اللعبة تستمر 5 دقائق' });
 
-    await message.reply({ embeds: [embed] });
+    const gameState = { target, current: 0, isActive: true };
+    activeBombs.set(message.channel.id, gameState);
+    try {
+        await message.reply({ embeds: [embed] });
+    } catch (error) {
+        activeBombs.delete(message.channel.id);
+        throw error;
+    }
 
     let current = 0;
     const players = new Map();
     let lastPlayer = null;
     let isActive = true;
 
-    activeBombs.set(message.channel.id, { target, current: 0, isActive: true });
-
-    const collector = message.channel.createMessageCollector({
-        time: 5 * 60 * 1000, // 5 دقائق
-        filter: (m) => !m.author.bot && /^[1-5]$/.test(m.content.trim())
-    });
+    let collector;
+    try {
+        collector = message.channel.createMessageCollector({
+            time: 5 * 60 * 1000, // 5 دقائق
+            filter: (m) => !m.author.bot && /^[1-5]$/.test(m.content.trim())
+        });
+    } catch (error) {
+        activeBombs.delete(message.channel.id);
+        throw error;
+    }
 
     collector.on('collect', async (msg) => {
-        if (!isActive) return;
+        try {
+            if (!isActive) return;
 
-        const num = parseInt(msg.content.trim());
-        const userId = msg.author.id;
+            const num = parseInt(msg.content.trim());
+            const userId = msg.author.id;
 
-        // لا يمكن اللاعب أن يلعب مرتين متتاليتين
-        if (userId === lastPlayer) {
-            const warn = await msg.reply('⚠️ ما يصير تلعب دورين ورا بعض! خلي غيرك يلعب 😄').catch(() => null);
-            if (warn) setTimeout(() => warn.delete().catch(() => {}), 3000);
-            return;
-        }
-
-        current += num;
-        lastPlayer = userId;
-        players.set(userId, (players.get(userId) || 0) + 1);
-
-        if (current >= target) {
-            // هذا اللاعب خسر!
-            isActive = false;
-            activeBombs.delete(message.channel.id);
-            collector.stop();
-
-            const loserData = db.getUserData(userId);
-            const fine = Math.min(betAmount, loserData.balance || 0);
-            if (fine > 0) {
-                db.updateFields(userId, { balance: (loserData.balance || 0) - fine });
+            // لا يمكن اللاعب أن يلعب مرتين متتاليتين
+            if (userId === lastPlayer) {
+                const warn = await msg.reply('⚠️ ما يصير تلعب دورين ورا بعض! خلي غيرك يلعب 😄').catch(() => null);
+                if (warn) setTimeout(() => warn.delete().catch(() => {}), 3000);
+                return;
             }
 
-            const loseEmbed = new EmbedBuilder()
-                .setColor('#FF0000')
-                .setTitle('💥 بوم! انفجرت القنبلة!')
-                .setDescription([
-                    `> 💣 ${msg.author} **وصل للـ ${current} وفجّر القنبلة!**`,
-                    `> 🎯 الهدف المخفي جان: **${target}**`,
-                    `> 💸 خسر **${fine.toLocaleString()} ${config.currency}**`,
-                ].join('\n'))
-                .addFields({
-                    name: '📊 إحصائيات اللعب',
-                    value: [...players.entries()]
-                        .sort((a, b) => b[1] - a[1])
-                        .map(([uid, turns]) => `<@${uid}> — ${turns} دور`)
-                        .join('\n') || '*لاعب واحد بس*'
-                })
-                .setTimestamp();
+            current += num;
+            gameState.current = current;
+            lastPlayer = userId;
+            players.set(userId, (players.get(userId) || 0) + 1);
 
-            await message.channel.send({ embeds: [loseEmbed] });
-        } else {
-            // متابعة
-            const safeEmbed = new EmbedBuilder()
-                .setColor(current > target * 0.8 ? '#FF6B6B' : current > target * 0.5 ? '#FFD700' : '#00FF88')
-                .setTitle(`💣 قنبلة الأرقام — المجموع: ${current}`)
-                .setDescription([
-                    `> ${msg.author} ضاف **${num}** → المجموع: **${current}**`,
-                    `> ${current > target * 0.8 ? '🔴 **خطر! القنبلة قربت تنفجر!**' : current > target * 0.5 ? '🟡 **دير بالك!**' : '🟢 آمن'}`,
-                    '',
-                    '> اكتب رقم من 1 لـ 5...',
-                ].join('\n'));
+            if (current >= target) {
+                // هذا اللاعب خسر!
+                isActive = false;
+                gameState.isActive = false;
+                activeBombs.delete(message.channel.id);
+                collector.stop();
 
-            await msg.reply({ embeds: [safeEmbed] });
+                const fine = chargeGamePenalty(userId, betAmount);
+                if (fine > 0) db.addTransaction(userId, 'number_bomb', -fine, 'خسارة لعبة قنبلة الأرقام');
+
+                const loseEmbed = new EmbedBuilder()
+                    .setColor('#FF0000')
+                    .setTitle('💥 بوم! انفجرت القنبلة!')
+                    .setDescription([
+                        `> 💣 ${msg.author} **وصل للـ ${current} وفجّر القنبلة!**`,
+                        `> 🎯 الهدف المخفي جان: **${target}**`,
+                        `> 💸 خسر **${fine.toLocaleString()} ${config.currency}**`,
+                    ].join('\n'))
+                    .addFields({
+                        name: '📊 إحصائيات اللعب',
+                        value: [...players.entries()]
+                            .sort((a, b) => b[1] - a[1])
+                            .map(([uid, turns]) => `<@${uid}> — ${turns} دور`)
+                            .join('\n') || '*لاعب واحد بس*'
+                    })
+                    .setTimestamp();
+
+                await message.channel.send({ embeds: [loseEmbed] });
+            } else {
+                // متابعة
+                const safeEmbed = new EmbedBuilder()
+                    .setColor(current > target * 0.8 ? '#FF6B6B' : current > target * 0.5 ? '#FFD700' : '#00FF88')
+                    .setTitle(`💣 قنبلة الأرقام — المجموع: ${current}`)
+                    .setDescription([
+                        `> ${msg.author} ضاف **${num}** → المجموع: **${current}**`,
+                        `> ${current > target * 0.8 ? '🔴 **خطر! القنبلة قربت تنفجر!**' : current > target * 0.5 ? '🟡 **دير بالك!**' : '🟢 آمن'}`,
+                        '',
+                        '> اكتب رقم من 1 لـ 5...',
+                    ].join('\n'));
+
+                await msg.reply({ embeds: [safeEmbed] });
+            }
+        } catch (error) {
+            appLogger.error('[MiniGames:NumberBomb] Failed to process a move:', error);
         }
     });
 
     collector.on('end', () => {
         activeBombs.delete(message.channel.id);
         if (isActive) {
-            message.channel.send('⏰ **خلص وقت لعبة قنبلة الأرقام!**').catch(() => {});
+            message.channel.send('⏰ **خلص وقت لعبة قنبلة الأرقام!**')
+                .catch(error => appLogger.error('[MiniGames:NumberBomb] Failed to announce timeout:', error));
         }
     });
 }
@@ -169,7 +204,7 @@ async function playSpeedChallenge(message) {
     const challenge = SPEED_CHALLENGES[type]();
     const prize = Math.floor(Math.random() * 400) + 200; // 200-600
 
-    speedChallenges.set(channelId, { answer: challenge.answer.toLowerCase(), prize });
+    speedChallenges.set(channelId, { answer: challenge.answer, prize });
 
     const embed = new EmbedBuilder()
         .setColor('#9B59B6')
@@ -182,39 +217,50 @@ async function playSpeedChallenge(message) {
         ].join('\n'))
         .setFooter({ text: 'أول واحد يجاوب يفوز!' });
 
-    await message.reply({ embeds: [embed] });
+    try {
+        await message.reply({ embeds: [embed] });
+    } catch (error) {
+        speedChallenges.delete(channelId);
+        throw error;
+    }
 
-    const collector = message.channel.createMessageCollector({
-        time: 20000,
-        filter: (m) => !m.author.bot
-    });
+    let collector;
+    try {
+        collector = message.channel.createMessageCollector({
+            time: 20000,
+            filter: (m) => !m.author.bot
+        });
+    } catch (error) {
+        speedChallenges.delete(channelId);
+        throw error;
+    }
 
     let won = false;
 
     collector.on('collect', async (msg) => {
-        const userAnswer = msg.content.toLowerCase().trim();
-        const correctAnswer = challenge.answer.toLowerCase();
+        try {
+            if (isCorrectSpeedAnswer(msg.content, challenge.answer)) {
+                won = true;
+                collector.stop();
 
-        if (userAnswer === correctAnswer || userAnswer.includes(correctAnswer)) {
-            won = true;
-            collector.stop();
+                const userId = msg.author.id;
+                const paid = awardGameReward(userId, prize, 'speed_challenge', `تحدي السرعة: ${challenge.question}`);
 
-            const userId = msg.author.id;
-            db.addMoney(userId, prize);
-            db.addTransaction(userId, 'speed_challenge', prize, `تحدي السرعة: ${challenge.question}`);
+                await achievementsCmd.checkAchievements(userId, 'win', { amount: paid }, msg);
 
-            await achievementsCmd.checkAchievements(userId, 'win', { amount: prize }, msg);
+                const winEmbed = new EmbedBuilder()
+                    .setColor('#00FF88')
+                    .setTitle('✅ جواب صحيح!')
+                    .setDescription([
+                        `> 🏆 ${msg.author} **فاز بتحدي السرعة!**`,
+                        `> ✅ الجواب الصح: **${challenge.answer}**`,
+                        `> 💰 وصلتك **+${paid.toLocaleString()} ${config.currency}**${paid < prize ? ` (المبلغ المتاح من الجائزة ${prize.toLocaleString()})` : ''}`,
+                    ].join('\n'));
 
-            const winEmbed = new EmbedBuilder()
-                .setColor('#00FF88')
-                .setTitle('✅ جواب صحيح!')
-                .setDescription([
-                    `> 🏆 ${msg.author} **فاز بتحدي السرعة!**`,
-                    `> ✅ الجواب الصح: **${challenge.answer}**`,
-                    `> 💰 الجائزة: **+${prize.toLocaleString()} ${config.currency}**`,
-                ].join('\n'));
-
-            await msg.reply({ embeds: [winEmbed] });
+                await msg.reply({ embeds: [winEmbed] });
+            }
+        } catch (error) {
+            appLogger.error('[MiniGames:Speed] Failed to process an answer:', error);
         }
     });
 
@@ -224,7 +270,7 @@ async function playSpeedChallenge(message) {
             message.channel.send([
                 `⏰ **خلص الوقت!**`,
                 `> الجواب الصح جان: **${challenge.answer}**`
-            ].join('\n')).catch(() => {});
+            ].join('\n')).catch(error => appLogger.error('[MiniGames:Speed] Failed to announce timeout:', error));
         }
     });
 }
@@ -258,49 +304,67 @@ async function playWordChain(message) {
             `> آخر حرف: **"${startWord[startWord.length - 1]}"**`,
             '',
             '> اكتب كلمة تبدي بهالحرف. كل كلمة صحيحة = **+50 عملة!**',
-            '> اللي يكتب كلمة مكررة أو غلط يخسر **-100 عملة!**',
+            '> اللي يكتب كلمة مكررة أو غلط عليه غرامة توصل لـ **100 عملة حسب رصيده**.',
         ].join('\n'));
 
-    await message.reply({ embeds: [embed] });
+    try {
+        await message.reply({ embeds: [embed] });
+    } catch (error) {
+        wordChains.delete(channelId);
+        throw error;
+    }
 
     const chain = wordChains.get(channelId);
 
-    const collector = message.channel.createMessageCollector({
-        time: 3 * 60 * 1000,
-        filter: (m) => !m.author.bot && /^[\u0600-\u06FF]+$/.test(m.content.trim())
-    });
+    let collector;
+    try {
+        collector = message.channel.createMessageCollector({
+            time: 3 * 60 * 1000,
+            filter: (m) => !m.author.bot && /^[\u0600-\u06FF]+$/.test(m.content.trim())
+        });
+    } catch (error) {
+        wordChains.delete(channelId);
+        throw error;
+    }
 
     collector.on('collect', async (msg) => {
-        const word = msg.content.trim().toLowerCase();
-        const userId = msg.author.id;
-        const c = wordChains.get(channelId);
-        if (!c) return;
+        try {
+            const word = msg.content.trim().toLowerCase();
+            const userId = msg.author.id;
+            const c = wordChains.get(channelId);
+            if (!c) return;
 
-        const lastChar = c.lastWord[c.lastWord.length - 1];
+            const lastChar = c.lastWord[c.lastWord.length - 1];
 
-        if (userId === c.lastPlayer) {
-            await msg.react('⛔').catch(() => {});
-            return;
-        }
+            if (userId === c.lastPlayer) {
+                await msg.react('⛔').catch(() => {});
+                return;
+            }
 
-        if (word[0] !== lastChar) {
-            // حرف خاطئ
-            await msg.react('❌').catch(() => {});
-            db.updateFields(userId, { balance: Math.max(0, (db.getUserData(userId).balance || 0) - 100) });
-            await msg.reply(`❌ الكلمة لازم تبدي بـ **"${lastChar}"**! (-100 ${config.currency})`);
-        } else if (c.usedWords.has(word)) {
-            // كلمة مكررة
-            await msg.react('🔄').catch(() => {});
-            db.updateFields(userId, { balance: Math.max(0, (db.getUserData(userId).balance || 0) - 100) });
-            await msg.reply(`🔄 الكلمة **"${word}"** مستخدمة من قبل! (-100 ${config.currency})`);
-        } else {
-            // صحيح!
-            c.lastWord = word;
-            c.usedWords.add(word);
-            c.lastPlayer = userId;
-            c.players.set(userId, (c.players.get(userId) || 0) + 50);
-            db.addMoney(userId, 50);
-            await msg.react('✅').catch(() => {});
+            if (word[0] !== lastChar) {
+                // حرف خاطئ
+                await msg.react('❌').catch(() => {});
+                const fine = chargeGamePenalty(userId, 100);
+                if (fine > 0) db.addTransaction(userId, 'word_chain', -fine, 'غرامة كلمة غير صحيحة');
+                await msg.reply(`❌ الكلمة لازم تبدي بـ **"${lastChar}"**!${fine ? ` (-${fine} ${config.currency})` : ''}`);
+            } else if (c.usedWords.has(word)) {
+                // كلمة مكررة
+                await msg.react('🔄').catch(() => {});
+                const fine = chargeGamePenalty(userId, 100);
+                if (fine > 0) db.addTransaction(userId, 'word_chain', -fine, 'غرامة كلمة مكررة');
+                await msg.reply(`🔄 الكلمة **"${word}"** مستخدمة من قبل!${fine ? ` (-${fine} ${config.currency})` : ''}`);
+            } else {
+                // صحيح!
+                c.lastWord = word;
+                c.usedWords.add(word);
+                c.lastPlayer = userId;
+                const earned = awardGameReward(userId, 50, 'word_chain', 'مكافأة كلمة صحيحة');
+                if (earned > 0) c.players.set(userId, (c.players.get(userId) || 0) + earned);
+                else await msg.reply(`✅ كلمة صحيحة، بس محفظتك واصلة حدها وما انضافت عملات.`);
+                await msg.react('✅').catch(() => {});
+            }
+        } catch (error) {
+            appLogger.error('[MiniGames:WordChain] Failed to process a word:', error);
         }
     });
 
@@ -319,7 +383,8 @@ async function playWordChain(message) {
                 `> 📝 **الكلمات اللي انكتبت:** ${c.usedWords.size} كلمة`,
             ].join('\n'));
 
-        message.channel.send({ embeds: [endEmbed] }).catch(() => {});
+        message.channel.send({ embeds: [endEmbed] })
+            .catch(error => appLogger.error('[MiniGames:WordChain] Failed to announce the result:', error));
     });
 }
 
@@ -368,5 +433,8 @@ module.exports = {
                 else if (i.customId === 'mg_chain') await playWordChain(message);
             });
         }
-    }
+    },
+    isCorrectSpeedAnswer,
+    chargeGamePenalty,
+    awardGameReward,
 };

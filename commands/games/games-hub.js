@@ -33,6 +33,8 @@ function buildGamesPanel(username = '') {
     const cyberUrl = gameUrl('cyber-jump.html', { name: nameParam });
     const survivalUrl = gameUrl('survival.html', { name: nameParam });
     const duelUrl = gameUrl('duel.html', { name: nameParam });
+    const snakeUrl = gameUrl('snake.html', { name: nameParam, mode: 'solo' });
+    const memoryUrl = gameUrl('memory-match.html', { name: nameParam, mode: 'solo' });
 
     const embed = new EmbedBuilder()
         .setColor('#0d1fd4')
@@ -47,6 +49,8 @@ function buildGamesPanel(username = '') {
             `🚀 [**مدافع الفضاء — حرب بالفضاء**](${spaceUrl})`,
             `🛡️ [**مواجهة الدبابات — معركة دبابات**](${tankUrl})`,
             `🌩️ [**قفزة سايبر — قفز بعالم سايبربانك**](${cyberUrl})`,
+            `🐍 [**الأفعى — تحدي السرعة**](${snakeUrl})`,
+            `🃏 [**تحدي الذاكرة — طابق البطاقات**](${memoryUrl})`,
             '',
             '> 💡 *إذا الزر ما اشتغل بديسكورد، اضغط على اسم اللعبة الأزرق فوگ.*',
         ].join('\n'))
@@ -89,12 +93,20 @@ function buildGamesPanel(username = '') {
             .setURL(tankUrl)
     );
 
-    // ── Row 3: Cyber Jump ─────────────────────────────────────
+    // ── Row 3: Skill games ────────────────────────────────────
     const row3 = new ActionRowBuilder().addComponents(
         new ButtonBuilder()
             .setLabel('🌩️ قفزة سايبر')
             .setStyle(ButtonStyle.Link)
-            .setURL(cyberUrl)
+            .setURL(cyberUrl),
+        new ButtonBuilder()
+            .setLabel('🐍 الأفعى')
+            .setStyle(ButtonStyle.Link)
+            .setURL(snakeUrl),
+        new ButtonBuilder()
+            .setLabel('🃏 تحدي الذاكرة')
+            .setStyle(ButtonStyle.Link)
+            .setURL(memoryUrl)
     );
 
     // ── Row 4: Info ────────────────────────────────────────────
@@ -166,14 +178,22 @@ async function handleGameButton(interaction) {
             new ButtonBuilder()
                 .setLabel('🌩️ قفزة سايبر')
                 .setStyle(ButtonStyle.Link)
-                .setURL(gameUrl('cyber-jump.html', { name: nameParam, mode: 'multi' }))
+                .setURL(gameUrl('cyber-jump.html', { name: nameParam, mode: 'multi' })),
+            new ButtonBuilder()
+                .setLabel('🐍 الأفعى')
+                .setStyle(ButtonStyle.Link)
+                .setURL(gameUrl('snake.html', { name: nameParam, mode: 'multi' })),
+            new ButtonBuilder()
+                .setLabel('🃏 تحدي الذاكرة')
+                .setStyle(ButtonStyle.Link)
+                .setURL(gameUrl('memory-match.html', { name: nameParam, mode: 'multi' }))
         );
 
         const row2 = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setLabel('🚀 مدافع الفضاء')
                 .setStyle(ButtonStyle.Link)
-                .setURL(gameUrl('space-defender.html', { name: nameParam, mode: 'multi' })),
+                .setURL(gameUrl('space-defender.html', { name: nameParam, mode: 'multi' }))
         );
 
         return interaction.reply({ embeds: [embed], components: [row1, row2], flags: MessageFlags.Ephemeral });

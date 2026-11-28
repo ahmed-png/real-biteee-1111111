@@ -7,20 +7,28 @@
     const start = document.getElementById('start');
     const soundButton = document.getElementById('sound');
     const weaponButtons = [...document.querySelectorAll('[data-weapon]')];
-    const hud = Object.fromEntries(['health', 'wave', 'score', 'weapon'].map(id => [id, document.getElementById(id)]));
+    const hud = Object.fromEntries(['health', 'wave', 'level', 'score', 'best', 'weapon'].map(id => [id, document.getElementById(id)]));
     const keys = { up: false, down: false, left: false, right: false, fire: false };
     const keyMap = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', ' ': 'fire' };
+    const upgradePanel = document.getElementById('upgrade-panel');
+    const upgradeOptions = document.getElementById('upgrade-options');
+    const xpTrack = document.getElementById('xp-track');
+    const xpBar = document.getElementById('xp-bar');
+    const xpLabel = document.getElementById('xp-label');
     let game = engine.createGame();
     let pointer = null;
     let audio = null;
     let soundEnabled = true;
     let previous = 0;
     let animation = 0;
+    let bestScore = 0;
+    try { bestScore = Number(localStorage.getItem('survivalBestScore')) || 0; } catch {}
 
     function sound(kind) {
         if (!soundEnabled || !audio || audio.state !== 'running') return;
-        const tones = { shoot: [180, 0.045], hit: [420, 0.04], kill: [620, 0.09], damage: [90, 0.18], wave: [520, 0.2], over: [110, 0.3] };
+        const tones = { shoot: [180, 0.045], hit: [420, 0.04], kill: [620, 0.09], damage: [90, 0.18], wave: [520, 0.2], boss: [840, 0.38], levelUp: [720, 0.24], over: [110, 0.3] };
         const [frequency, duration] = tones[kind];
+        if (!frequency) return;
         const oscillator = audio.createOscillator();
         const gain = audio.createGain();
         oscillator.type = kind === 'shoot' ? 'square' : 'triangle';
@@ -40,10 +48,22 @@
     }
 
     function updateHud() {
-        const values = { health: Math.ceil(game.player.hp), wave: game.wave, score: game.score, weapon: engine.WEAPONS[game.player.weapon].name };
+        const values = {
+            health: Math.ceil(game.player.hp),
+            wave: game.wave,
+            level: game.player.level,
+            score: game.score,
+            best: Math.max(bestScore, game.score),
+            weapon: engine.WEAPONS[game.player.weapon].name
+        };
         for (const [key, value] of Object.entries(values)) {
             if (hud[key].textContent !== String(value)) hud[key].textContent = value;
         }
+        const progress = Math.floor(game.player.xp / game.player.xpToNext * 100);
+        xpBar.style.width = `${progress}%`;
+        xpLabel.textContent = `الخبرة ${game.player.xp} / ${game.player.xpToNext}`;
+        xpTrack.setAttribute('aria-valuemax', String(game.player.xpToNext));
+        xpTrack.setAttribute('aria-valuenow', String(game.player.xp));
     }
 
     function clearInput() {
@@ -83,9 +103,20 @@
         for (const enemy of game.enemies) {
             const angle = Math.atan2(game.player.y - enemy.y, game.player.x - enemy.x);
             ctx.save(); ctx.translate(enemy.x, enemy.y);
-            const scale = engine.ENEMIES[enemy.type].radius / 16; ctx.scale(scale, scale);
-            drawCharacter(0, 0, angle, engine.ENEMIES[enemy.type].color, true, enemy.hit > 0);
+            const scale = enemy.radius / 16; ctx.scale(scale, scale);
+            drawCharacter(0, 0, angle, enemy.boss ? '#e879f9' : engine.ENEMIES[enemy.type].color, true, enemy.hit > 0);
             ctx.restore();
+            if (enemy.boss) {
+                const width = 90;
+                ctx.fillStyle = '#07101b';
+                ctx.fillRect(enemy.x - width / 2, enemy.y - enemy.radius - 14, width, 7);
+                ctx.fillStyle = '#ff7188';
+                ctx.fillRect(enemy.x - width / 2, enemy.y - enemy.radius - 14, width * Math.max(0, enemy.hp / enemy.maxHp), 7);
+                ctx.fillStyle = '#fff';
+                ctx.textAlign = 'center';
+                ctx.font = 'bold 11px Tahoma';
+                ctx.fillText('زعيم الموجة', enemy.x, enemy.y - enemy.radius - 19);
+            }
         }
         for (const bullet of game.bullets) {
             ctx.fillStyle = '#ffe69a'; ctx.beginPath(); ctx.arc(bullet.x, bullet.y, 3.5, 0, Math.PI * 2); ctx.fill();
@@ -109,15 +140,53 @@
         for (const event of events) sound(event);
         draw();
         updateHud();
+        if (game.status === 'upgrade') {
+            showUpgradeChoices();
+            return;
+        }
         if (game.status === 'over') {
             clearInput();
+            upgradePanel.hidden = true;
+            if (game.score > bestScore) {
+                bestScore = game.score;
+                try { localStorage.setItem('survivalBestScore', String(bestScore)); } catch {}
+            }
+            updateHud();
             document.getElementById('overlay-title').textContent = 'انتهت المهمة';
-            document.getElementById('overlay-text').textContent = `وصلت إلى الموجة ${game.wave}، وهزمت ${game.kills} خصماً، وجمعت ${game.score} نقطة.`;
+            document.getElementById('overlay-text').textContent = `وصلت للموجة ${game.wave}، وصلت للمستوى ${game.player.level}، وهزمت ${game.kills} خصماً وجمعت ${game.score} نقطة.`;
             start.textContent = 'العب مجدداً';
             overlay.hidden = false;
         } else {
             animation = requestAnimationFrame(loop);
         }
+    }
+
+    function showUpgradeChoices() {
+        upgradeOptions.replaceChildren();
+        for (const upgrade of game.upgradeChoices) {
+            const button = document.createElement('button');
+            const title = document.createElement('strong');
+            const description = document.createElement('span');
+            button.type = 'button';
+            button.className = 'upgrade-card';
+            title.textContent = upgrade.name;
+            description.textContent = upgrade.description;
+            button.append(title, description);
+            button.addEventListener('click', () => {
+                if (!engine.applyUpgrade(game, upgrade.id)) return;
+                if (game.status === 'upgrade') {
+                    showUpgradeChoices();
+                    return;
+                }
+                upgradePanel.hidden = true;
+                previous = 0;
+                animation = requestAnimationFrame(loop);
+            }, { once: true });
+            upgradeOptions.append(button);
+        }
+        upgradePanel.hidden = false;
+        document.getElementById('overlay-title').textContent = 'استعد للمهمة';
+        start.textContent = 'ابدأ اللعب';
     }
 
     start.addEventListener('click', () => {
@@ -131,6 +200,7 @@
         }
         clearInput();
         game = engine.createGame();
+        upgradePanel.hidden = true;
         selectWeapon(0);
         previous = 0;
         overlay.hidden = true;
