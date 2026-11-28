@@ -70,6 +70,7 @@ module.exports.setClient = (c) => {
 
 // HTTP Server
 const server = http.createServer(app);
+let startPromise = null;
 
 // Socket.io Game Engine
 let gameServerMounted = false;
@@ -83,12 +84,45 @@ try {
 }
 
 module.exports.start = () => {
-    server.listen(PORT, '0.0.0.0', () => {
-        appLogger.info(`[Dashboard] Server running on port ${PORT}`);
-        appLogger.info(`[Dashboard] Network URL: http://${getLocalIp()}:${PORT}`);
-        if (EXTERNAL_URL) appLogger.info(`[Dashboard] Public URL: ${EXTERNAL_URL}`);
-        if (gameServerMounted) {
-            appLogger.info(`[GameServer] Real-time multiplayer active on /game-ws`);
+    if (server.listening) return Promise.resolve(server.address());
+    if (startPromise) return startPromise;
+
+    startPromise = new Promise((resolve, reject) => {
+        const cleanup = () => {
+            server.off('error', onError);
+            server.off('listening', onListening);
+        };
+        const onError = error => {
+            cleanup();
+            startPromise = null;
+            reject(error);
+        };
+        const onListening = () => {
+            cleanup();
+            const address = server.address();
+            startPromise = null;
+            appLogger.info(`[Dashboard] Server running on port ${address.port}`);
+            appLogger.info(`[Dashboard] Network URL: http://${getLocalIp()}:${address.port}`);
+            if (EXTERNAL_URL) appLogger.info(`[Dashboard] Public URL: ${EXTERNAL_URL}`);
+            if (gameServerMounted) {
+                appLogger.info('[GameServer] Real-time multiplayer active on /game-ws');
+            }
+            resolve(address);
+        };
+
+        server.once('error', onError);
+        server.once('listening', onListening);
+        try {
+            server.listen(PORT, '0.0.0.0');
+        } catch (error) {
+            onError(error);
         }
     });
+
+    return startPromise;
 };
+
+module.exports.stop = () => new Promise((resolve, reject) => {
+    if (!server.listening) return resolve();
+    server.close(error => error ? reject(error) : resolve());
+});

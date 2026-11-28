@@ -12,6 +12,7 @@ const cache = {
     sessions: new Map()
 };
 const userWriteQueues = new Map();
+const guildWriteQueues = new Map();
 
 const LIMITS = { MAX_WALLET: 5000000, MAX_BANK: 10000000, MAX_INVESTMENT: 1000000 };
 
@@ -91,21 +92,35 @@ function _normalizeInventory(value) {
     return [];
 }
 
-function _persistUser(userId) {
-    const previous = userWriteQueues.get(userId) || Promise.resolve();
+function _queuePersistence(queue, id, write, errorLabel) {
+    const previous = queue.get(id) || Promise.resolve();
     const next = previous
         .catch(() => {})
-        .then(() => User.updateOne(
-            { userId },
-            { $set: cache.users.get(userId) },
-            { upsert: true }
-        ));
+        .then(write);
 
-    userWriteQueues.set(userId, next);
-    next.catch(err => appLogger.error('[MongoDB Error] Update User:', err.message))
+    queue.set(id, next);
+    next.catch(err => appLogger.error(errorLabel, err.message))
         .finally(() => {
-            if (userWriteQueues.get(userId) === next) userWriteQueues.delete(userId);
+            if (queue.get(id) === next) queue.delete(id);
         });
+}
+
+function _persistUser(userId) {
+    _queuePersistence(
+        userWriteQueues,
+        userId,
+        () => User.updateOne({ userId }, { $set: cache.users.get(userId) }, { upsert: true }),
+        '[MongoDB Error] Update User:'
+    );
+}
+
+function _persistGuild(guildId) {
+    _queuePersistence(
+        guildWriteQueues,
+        guildId,
+        () => Guild.updateOne({ guildId }, { $set: cache.guilds.get(guildId) }, { upsert: true }),
+        '[MongoDB Error] Update Guild:'
+    );
 }
 
 // Users
@@ -113,7 +128,7 @@ function getUserData(userId) {
     if (!cache.users.has(userId)) {
         const def = _defaultUser(userId);
         cache.users.set(userId, def);
-        User.create(def).catch(err => appLogger.error('[MongoDB Error] Create User:', err.message));
+        _persistUser(userId);
     }
     return cache.users.get(userId);
 }
@@ -249,7 +264,7 @@ function getGuildData(guildId) {
     if (!cache.guilds.has(guildId)) {
         const def = _defaultGuild(guildId);
         cache.guilds.set(guildId, def);
-        Guild.create(def).catch(err => appLogger.error('[MongoDB Error] Create Guild:', err.message));
+        _persistGuild(guildId);
     }
     return cache.guilds.get(guildId);
 }
@@ -258,7 +273,7 @@ function updateGuildData(guildId, data) {
     const guild = getGuildData(guildId);
     Object.assign(guild, data);
     cache.guilds.set(guildId, guild);
-    Guild.updateOne({ guildId }, { $set: guild }, { upsert: true }).catch(err => appLogger.error('[MongoDB Error] Update Guild:', err.message));
+    _persistGuild(guildId);
     return guild;
 }
 

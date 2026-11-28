@@ -66,7 +66,7 @@ async function startBot() {
     try {
         const dashboard = require('./dashboard-server');
         dashboard.setClient(client);
-        dashboard.start(); 
+        await dashboard.start();
         appLogger.info('[Dashboard] لوحة التحكم مُشغَّلة');
     } catch (err) {
         appLogger.error('[Dashboard] فشل تشغيل لوحة التحكم:', err.message);
