@@ -34,10 +34,18 @@ module.exports = {
             }
             if (bal < amount) return message.reply(`❌ رصيدك ما يكفي! بمحفظتك: **${bal.toLocaleString()}** ${config.currency}`);
 
-            const newBalance = (userData.balance || 0) - amount;
-            const newBank = (userData.bank || 0) + amount;
+            const bank = userData.bank || 0;
+            const bankCap = Math.max(db.LIMITS.MAX_BANK, userData.bankCap || 0);
+            if (amount > bankCap - bank) {
+                return message.reply('❌ ما تمت عملية الإيداع كاملة؛ مساحة البنك ما تكفي.');
+            }
+            if (!db.transferToBank(message.author.id, amount)) {
+                return message.reply('❌ ما گدرت أخصم المبلغ من المحفظة؛ ما تم الإيداع.');
+            }
 
-            db.updateFields(message.author.id, { balance: newBalance, bank: newBank });
+            const freshUserData = db.getUserData(message.author.id);
+            const newBalance = freshUserData.balance || 0;
+            const newBank = freshUserData.bank || 0;
             db.addTransaction(message.author.id, 'deposit', amount, 'إيداع بالبنك');
 
             const embed = PremiumEmbedBuilder.economy(

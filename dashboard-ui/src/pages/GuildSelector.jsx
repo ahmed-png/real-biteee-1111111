@@ -30,8 +30,8 @@ export default function GuildSelector() {
   }, [])
 
   return (
-    <div className="login-page" style={{ alignItems: 'flex-start', paddingTop: 60 }}>
-      <div style={{ width: '100%', maxWidth: 800 }}>
+    <div className="login-page guild-page">
+      <div className="guild-page-inner">
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 32 }}>
           <div>

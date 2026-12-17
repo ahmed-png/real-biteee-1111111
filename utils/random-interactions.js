@@ -300,14 +300,18 @@ class RandomInteractions {
 
         if (correct) {
             this.activeChallenges.delete(message.channel.id);
-            const userData = db.getUserData(message.author.id);
-            userData.balance = (userData.balance || 0) + challenge.reward;
-            db.updateUserData(message.author.id, userData);
+            const credited = db.addMoney(message.author.id, challenge.reward);
+            if (credited > 0) {
+                db.addTransaction(message.author.id, 'random_challenge', credited, 'مكافأة تحدي عشوائي');
+            }
 
             const embed = new EmbedBuilder()
                 .setColor('#2ECC71')
                 .setTitle('فزت بالتحدي')
-                .setDescription(`عاشت إيدك <@${message.author.id}>، جاوبت صح وربحت **${challenge.reward.toLocaleString()}** ${config.currency}.`)
+                .setDescription([
+                    `عاشت إيدك <@${message.author.id}>، جاوبت صح وانضاف لمحفظتك **${credited.toLocaleString()}** ${config.currency}.`,
+                    credited < challenge.reward ? 'وصلت لسقف المحفظة، فاستلمت المتاح بس.' : '',
+                ].filter(Boolean).join('\n'))
                 .setTimestamp();
 
             await message.reply({ embeds: [embed] });
@@ -461,15 +465,17 @@ class RandomInteractions {
         });
 
         collector.on('collect', async i => {
-            const userData = db.getUserData(i.user.id);
-            userData.balance = (userData.balance || 0) + reward;
-            db.updateUserData(i.user.id, userData);
+            const credited = db.addMoney(i.user.id, reward);
+            if (credited > 0) db.addTransaction(i.user.id, 'fast_click_reward', credited, 'مكافأة أسرع لاعب');
 
             await i.update({
                 embeds: [new EmbedBuilder()
                     .setColor('#2ECC71')
                     .setTitle('فزت')
-                    .setDescription(`عاشت إيدك <@${i.user.id}>، سبقتهم وربحت **${reward.toLocaleString()}** ${config.currency}.`)
+                    .setDescription([
+                        `عاشت إيدك <@${i.user.id}>، سبقتهم وانضاف لمحفظتك **${credited.toLocaleString()}** ${config.currency}.`,
+                        credited < reward ? 'وصلت لسقف المحفظة، فاستلمت المتاح بس.' : '',
+                    ].filter(Boolean).join('\n'))
                     .setTimestamp()],
                 components: []
             });

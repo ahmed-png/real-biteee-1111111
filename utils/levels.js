@@ -38,13 +38,12 @@ function addXP(userId, amount, message = null) {
         updates.level = newLevel;
 
         // مكافأة ترقية متدرجة
-        reward = config.levelUpReward || 500;
-        if (newLevel % 5 === 0) reward += 1000;
-        if (newLevel % 10 === 0) reward += config.bigLevelReward || 2000;
+        let requestedReward = config.levelUpReward || 500;
+        if (newLevel % 5 === 0) requestedReward += 1000;
+        if (newLevel % 10 === 0) requestedReward += config.bigLevelReward || 2000;
 
-        // إضافة المكافأة للرصيد
-        const currentBalance = userData.balance || 0;
-        updates.balance = currentBalance + reward;
+        reward = db.addMoney(userId, requestedReward);
+        if (reward > 0) db.addTransaction(userId, 'level_up', reward, `مكافأة الوصول للمستوى ${newLevel}`);
 
         // إشعار المستوى في القناة
         if (message?.channel) {
@@ -55,6 +54,7 @@ function addXP(userId, amount, message = null) {
                     [
                         `> تهانينا ${message.author}! وصلت إلى **المستوى ${newLevel}**!`,
                         `> 🎁 مكافأة الترقية: **${reward.toLocaleString()} ${config.currency}**`,
+                        reward < requestedReward ? '> وصلت لسقف المحفظة، فالمكافأة انحسبت على المساحة المتبقية.' : '',
                     ].join('\n')
                 )
                 .addFields(

@@ -170,8 +170,9 @@ async function playSlots(message, betAmount) {
         return message.reply(`❌ رصيدك ما يكفي! عندك: **${(userData.balance || 0).toLocaleString()} ${config.currency}**`);
     }
 
-    // خصم الرهان
-    db.updateFields(userId, { balance: (userData.balance || 0) - betAmount });
+    if (!db.removeMoney(userId, betAmount)) {
+        return message.reply('❌ ما گدرت أخصم الرهان؛ تأكد من رصيدك وجرب مرة ثانية.');
+    }
 
     // مرحلة الدوران المتحركة
     const spinningEmbed = new EmbedBuilder()
@@ -202,16 +203,17 @@ async function playSlots(message, betAmount) {
     const result = getSlotResult(betAmount);
     const { reels, payout, label, isJackpot } = result;
 
-    let newBalance = db.getUserData(userId).balance;
-    let won = 0;
+    let newBalance = db.getUserData(userId).balance || 0;
+    let credited = 0;
 
     if (payout > 0) {
-        won = payout;
-        newBalance += payout;
-        db.updateFields(userId, { balance: newBalance });
-        db.addTransaction(userId, 'casino_win', payout, `فوز بالسلوتس (x${result.multiplier})`);
-        analytics.trackEconomy('earn', payout, userId);
-        if (isJackpot) jackpotPool = 50000; // reset jackpot
+        credited = db.addMoney(userId, payout);
+        newBalance = db.getUserData(userId).balance || 0;
+        if (credited > 0) {
+            db.addTransaction(userId, 'casino_win', credited, `فوز بالسلوتس (x${result.multiplier})`);
+            analytics.trackEconomy('earn', credited, userId);
+        }
+        if (isJackpot) jackpotPool = Math.max(0, jackpotPool - credited);
     } else {
         db.addTransaction(userId, 'casino_loss', betAmount, 'خسارة بالسلوتس');
         analytics.trackEconomy('spend', betAmount, userId);
@@ -230,7 +232,7 @@ async function playSlots(message, betAmount) {
         ].join('\n'))
         .addFields(
             { name: '💵 الرهان', value: `\`${betAmount.toLocaleString()}\` ${config.currency}`, inline: true },
-            { name: payout > 0 ? '🏆 الربح' : '💸 الخسارة', value: `\`${payout > 0 ? '+' + payout.toLocaleString() : '-' + betAmount.toLocaleString()}\` ${config.currency}`, inline: true },
+            { name: payout > 0 ? '🏆 الربح المضاف' : '💸 الخسارة', value: `\`${payout > 0 ? '+' + credited.toLocaleString() : '-' + betAmount.toLocaleString()}\` ${config.currency}`, inline: true },
             { name: '💰 رصيدك الآن', value: `\`${newBalance.toLocaleString()}\` ${config.currency}`, inline: true },
         )
         .setFooter({ text: `💎 الجائزة الكبرى: ${jackpotPool.toLocaleString()} ${config.currency} | العب مرة ثانية واكتب كازينو` });
@@ -249,7 +251,9 @@ async function playCrash(message, betAmount) {
         return message.reply(`❌ رصيدك ما يكفي! تحتاج: **${betAmount.toLocaleString()} ${config.currency}**`);
     }
 
-    db.updateFields(userId, { balance: (userData.balance || 0) - betAmount });
+    if (!db.removeMoney(userId, betAmount)) {
+        return message.reply('❌ ما گدرت أخصم الرهان؛ تأكد من رصيدك وجرب مرة ثانية.');
+    }
 
     const players = new Map([[userId, { bet: betAmount, cashedOut: false, cashoutAt: 0 }]]);
     const game = new CrashGame(message.channel.id, players);
@@ -331,9 +335,12 @@ async function playCrash(message, betAmount) {
         if (i.customId === `crash_cashout_${userId}` && i.user.id === userId) {
             const payout = game.cashout(userId);
             if (payout !== null) {
-                db.addMoney(userId, payout);
+                const credited = db.addMoney(userId, payout);
+                if (credited <= 0) {
+                    return i.reply({ content: '❌ فزت، بس محفظتك واصلة للسقف وما گدرت أضيف الأرباح.', flags: MessageFlags.Ephemeral });
+                }
                 await i.reply({
-                    content: `✅ سحبت عند **${game.multiplier.toFixed(2)}x** وربحت **${payout.toLocaleString()} ${config.currency}**!`,
+                    content: `✅ سحبت عند **${game.multiplier.toFixed(2)}x** وانضاف لمحفظتك **${credited.toLocaleString()} ${config.currency}**${credited < payout ? ' (المبلغ المتبقي تعدّى سقف المحفظة).' : ''}`,
                     flags: MessageFlags.Ephemeral
                 });
             } else {
@@ -370,7 +377,9 @@ async function playRoulette(message, args) {
         return message.reply('❌ تگدر تراهن على: `red` `black` `green` `odd` `even`.');
     }
 
-    db.updateFields(userId, { balance: (userData.balance || 0) - betAmount });
+    if (!db.removeMoney(userId, betAmount)) {
+        return message.reply('❌ ما گدرت أخصم الرهان؛ تأكد من رصيدك وجرب مرة ثانية.');
+    }
 
     // الدوران
     const number = Math.floor(Math.random() * 37); // 0-36
@@ -388,13 +397,13 @@ async function playRoulette(message, args) {
     else if ((betType === 'even' || betType === 'زوجي') && number % 2 === 0 && !isGreen) { won = true; multiplier = 2; }
 
     const payout = won ? Math.floor(betAmount * multiplier) : 0;
-    const newBal = (db.getUserData(userId).balance || 0) + payout;
+    const credited = won ? db.addMoney(userId, payout) : 0;
     if (won) {
-        db.addMoney(userId, payout);
-        db.addTransaction(userId, 'roulette_win', payout, `فوز بالروليت (${betType})`);
+        if (credited > 0) db.addTransaction(userId, 'roulette_win', credited, `فوز بالروليت (${betType})`);
     } else {
         db.addTransaction(userId, 'roulette_loss', betAmount, `خسارة بالروليت (${betType})`);
     }
+    const newBal = db.getUserData(userId).balance || 0;
 
     const numberColor = isGreen ? '🟢' : isRed ? '🔴' : '⚫';
 
@@ -408,7 +417,7 @@ async function playRoulette(message, args) {
         ].join('\n'))
         .addFields(
             { name: '🎯 رهانك', value: `\`${betType}\` — \`${betAmount.toLocaleString()}\` ${config.currency}`, inline: true },
-            { name: won ? '🏆 ربحت' : '💸 خسرت', value: `\`${won ? '+' + payout.toLocaleString() : '-' + betAmount.toLocaleString()}\` ${config.currency}`, inline: true },
+            { name: won ? '🏆 انضاف لمحفظتك' : '💸 خسرت', value: `\`${won ? '+' + credited.toLocaleString() : '-' + betAmount.toLocaleString()}\` ${config.currency}`, inline: true },
         )
         .setTimestamp();
 

@@ -14,7 +14,7 @@ const cache = {
 const userWriteQueues = new Map();
 const guildWriteQueues = new Map();
 
-const LIMITS = { MAX_WALLET: 5000000, MAX_BANK: 10000000, MAX_INVESTMENT: 1000000 };
+const LIMITS = { MAX_WALLET: 50000000, MAX_BANK: 100000000, MAX_INVESTMENT: 1000000 };
 
 /**
  * دالة تحميل البيانات بالكامل من MongoDB عند تشغيل البوت
@@ -197,6 +197,73 @@ function removeMoneyFromBank(userId, amount) {
     return true;
 }
 
+function transferToBank(userId, amount) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) return false;
+    const user = getUserData(userId);
+    const balance = user.balance || 0;
+    const bank = user.bank || 0;
+    const bankCap = Number.isSafeInteger(user.bankCap) && user.bankCap > 0
+        ? Math.max(LIMITS.MAX_BANK, user.bankCap)
+        : LIMITS.MAX_BANK;
+    if (!Number.isSafeInteger(balance) || balance < amount
+        || !Number.isSafeInteger(bank) || bank < 0
+        || amount > bankCap - bank) {
+        return false;
+    }
+    updateUserData(userId, { balance: balance - amount, bank: bank + amount });
+    return true;
+}
+
+function transferFromBank(userId, amount) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) return false;
+    const user = getUserData(userId);
+    const balance = user.balance || 0;
+    const bank = user.bank || 0;
+    if (!Number.isSafeInteger(balance) || balance < 0
+        || amount > LIMITS.MAX_WALLET - balance
+        || !Number.isSafeInteger(bank) || bank < amount) {
+        return false;
+    }
+    updateUserData(userId, { balance: balance + amount, bank: bank - amount });
+    return true;
+}
+
+function transferToVault(userId, amount) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) return false;
+    const user = getUserData(userId);
+    const balance = user.balance || 0;
+    const vaultBalance = user.vaultBalance || 0;
+    const vaultCap = user.vaultCap || 100000;
+    if (!Number.isSafeInteger(balance) || balance < amount
+        || !Number.isSafeInteger(vaultBalance) || vaultBalance < 0
+        || !Number.isSafeInteger(vaultCap) || vaultCap < vaultBalance
+        || amount > vaultCap - vaultBalance) {
+        return false;
+    }
+    updateUserData(userId, {
+        balance: balance - amount,
+        vaultBalance: vaultBalance + amount,
+    });
+    return true;
+}
+
+function transferFromVault(userId, amount) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) return false;
+    const user = getUserData(userId);
+    const balance = user.balance || 0;
+    const vaultBalance = user.vaultBalance || 0;
+    if (!Number.isSafeInteger(balance) || balance < 0
+        || amount > LIMITS.MAX_WALLET - balance
+        || !Number.isSafeInteger(vaultBalance) || vaultBalance < amount) {
+        return false;
+    }
+    updateUserData(userId, {
+        balance: balance + amount,
+        vaultBalance: vaultBalance - amount,
+    });
+    return true;
+}
+
 function transferMoney(fromId, toId, amount) {
     if (!Number.isFinite(amount) || amount <= 0 || fromId === toId) return false;
     const recipient = getUserData(toId);
@@ -363,7 +430,8 @@ async function deleteWelcomeImageBase64(guildId) {
 module.exports = {
     LIMITS, loadDatabase,
     getUserData, updateUserData, updateFields,
-    addMoney, removeMoney, addMoneyToBank, removeMoneyFromBank, transferMoney, addTransaction,
+    addMoney, removeMoney, addMoneyToBank, removeMoneyFromBank, transferToBank, transferFromBank,
+    transferToVault, transferFromVault, transferMoney, addTransaction,
     getGuildData, updateGuildData,
     getAllUsers, getAllGuilds, getLeaderboard, resetAllBanks, saveAll, saveDatabase,
     createWebSession, getWebSession, deleteWebSession, cleanExpiredSessions,

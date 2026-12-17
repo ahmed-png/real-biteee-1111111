@@ -20,17 +20,19 @@ async function checkBirthdays(client) {
             for (const [id, member] of guild.members.cache) {
                 const userData = db.getUserData(id);
                 if (userData.birthday === todayStr) {
+                    const credited = db.addMoney(id, 5000);
+                    if (credited > 0) db.addTransaction(id, 'birthday_reward', credited, 'مكافأة عيد الميلاد');
                     const embed = PremiumEmbedBuilder.custom({
                         color: '#FF69B4',
                         title: '🎉 عيد ميلاد سعيد!',
-                        description: `عيد ميلاد سعيد ${member}! 🎂🎈`
+                        description: `عيد ميلاد سعيد ${member}! 🎂🎈`,
+                        fields: [{ name: '🎁 المكافأة المضافة', value: `${credited.toLocaleString()} عملة` }],
                     });
+                    if (credited < 5000) {
+                        embed.setFooter({ text: 'وصلت لسقف المحفظة؛ انضاف المتاح فقط.' });
+                    }
 
                     await birthdayChannel.send({ content: `${member}`, embeds: [embed] });
-
-                    // مكافأة
-                    userData.balance += 5000;
-                    db.updateUserData(id, userData);
                 }
             }
         }
@@ -123,6 +125,8 @@ async function enhancedWelcome(member) {
 
     const memberCount = member.guild.memberCount;
     const accountAge = Math.floor((Date.now() - member.user.createdTimestamp) / (24 * 60 * 60 * 1000));
+    const credited = db.addMoney(member.id, 1000);
+    if (credited > 0) db.addTransaction(member.id, 'welcome_reward', credited, 'مكافأة الانضمام');
 
     const embed = PremiumEmbedBuilder.custom({
         color: '#2ECC71',
@@ -130,17 +134,15 @@ async function enhancedWelcome(member) {
         description: `هلا بيك ${member}! إنت العضو رقم **${memberCount}**`,
         fields: [
             { name: '📅 عمر الحساب', value: `${accountAge} يوم`, inline: true },
-            { name: '🎁 مكافأة', value: '1000 عملة', inline: true }
+            { name: '🎁 المكافأة المضافة', value: `${credited.toLocaleString()} عملة`, inline: true }
         ],
         thumbnail: member.user.displayAvatarURL()
     });
+    if (credited < 1000) {
+        embed.setFooter({ text: 'وصلت لسقف المحفظة؛ انضاف المتاح فقط.' });
+    }
 
     await welcomeChannel.send({ embeds: [embed] });
-
-    // مكافأة انضمام
-    const userData = db.getUserData(member.id);
-    userData.balance += 1000;
-    db.updateUserData(member.id, userData);
 }
 
 async function enhancedLeave(member) {

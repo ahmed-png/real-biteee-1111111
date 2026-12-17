@@ -118,8 +118,9 @@ export function Sidebar({ activeSection, onSection, role, user, onLogout, select
       <div className="sidebar-header">
         <div className="sidebar-logo"><RadarLogo /></div>
         <div>
-          <div className="sidebar-title">لوحة التحكم</div>
-          <div className="sidebar-subtitle">{isBotOwner ? 'مالك البوت' : selectedGuild?.name || 'مالك السيرفر'}</div>
+          <div className="sidebar-kicker">RADAR · CONTROL</div>
+          <div className="sidebar-title">مركز الإدارة</div>
+          <div className="sidebar-subtitle">{isBotOwner ? 'مساحة مالك البوت' : selectedGuild?.name || 'مساحة مالك السيرفر'}</div>
         </div>
       </div>
 
@@ -153,6 +154,13 @@ export function Sidebar({ activeSection, onSection, role, user, onLogout, select
       </nav>
 
       <div className="sidebar-footer">
+        <div className="sidebar-workspace">
+          <span className="sidebar-workspace-icon">✦</span>
+          <div>
+            <strong>مساحة العمل</strong>
+            <span>{isBotOwner ? 'إدارة عامة' : 'إعدادات هذا السيرفر فقط'}</span>
+          </div>
+        </div>
         <div className="user-card">
           {user?.avatar
             ? <img className="user-avatar" src={user.avatar} alt="" />
@@ -164,7 +172,7 @@ export function Sidebar({ activeSection, onSection, role, user, onLogout, select
               {isBotOwner ? '👑 مالك البوت' : '🔑 مالك السيرفر'}
             </div>
           </div>
-          <button onClick={onLogout} title="تسجيل الخروج" aria-label="تسجيل الخروج" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px', color: 'var(--muted)' }}>
+          <button className="sidebar-logout" onClick={onLogout} title="تسجيل الخروج" aria-label="تسجيل الخروج" type="button">
             🚪
           </button>
         </div>

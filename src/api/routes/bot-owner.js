@@ -16,6 +16,7 @@ const dConf = require('../../../utils/dashboard-config');
 const botSettings = require('../../../utils/bot-settings');
 const iraqiResponseLibrary = require('../../../utils/iraqi-responses');
 const db = require('../../database/db');
+const { adjustUserBalance } = require('../services/economy-admin');
 const fs = require('fs');
 const path = require('path');
 const router = express.Router();
@@ -217,21 +218,11 @@ router.post('/settings', (req, res) => {
 
 // إدارة الاقتصاد
 router.post('/economy', (req, res) => {
-    const { userId, amount, action } = req.body;
-    if (!userId || amount === undefined || !action) {
-        return res.status(400).json({ success: false, error: 'Missing data' });
+    const result = adjustUserBalance(req.body || {});
+    if (result.status !== 200) {
+        return res.status(result.status).json({ success: false, error: result.error });
     }
-    const amt = Number(amount);
-    if (isNaN(amt) || amt < 0) {
-        return res.status(400).json({ success: false, error: 'Invalid amount' });
-    }
-
-    if (action === 'add') db.addMoney(userId, amt);
-    else if (action === 'remove') db.removeMoney(userId, amt);
-    else if (action === 'set') db.updateUserData(userId, { balance: amt });
-    else return res.status(400).json({ success: false, error: 'Invalid action' });
-
-    res.json({ success: true });
+    res.json({ success: true, balance: result.balance });
 });
 
 // تعطيل/تفعيل أمر
@@ -258,14 +249,20 @@ router.post('/command', (req, res) => {
 
 // إعلان عام
 router.post('/announce', async (req, res) => {
-    const { channelId, message } = req.body;
-    if (!channelId || !message) return res.status(400).json({ success: false, error: 'Missing data' });
+    const { channelId, message } = req.body || {};
+    if (typeof channelId !== 'string' || !/^\d{17,20}$/.test(channelId)
+        || typeof message !== 'string' || !message.trim() || message.length > 2000) {
+        return res.status(400).json({ success: false, error: 'Invalid channel or message' });
+    }
     const client = req.app.get('client');
     if (!client) return res.status(503).json({ success: false, error: 'Bot offline' });
     try {
         const channel = await client.channels.fetch(channelId);
         if (!channel?.isTextBased()) return res.status(400).json({ success: false, error: 'Invalid channel' });
-        await channel.send(message);
+        await channel.send({
+            content: message.trim(),
+            allowedMentions: { parse: [] },
+        });
         res.json({ success: true });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });

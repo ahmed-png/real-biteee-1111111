@@ -217,17 +217,22 @@ async function handleEcoButton(interaction) {
         const bonus = Math.min(streak * (config.streakBonus || 100), config.maxStreakBonus || 5000);
         const amount = (config.dailyAmount || 500) + bonus;
 
-        db.updateFields(userId, { balance: (userData.balance || 0) + amount, lastDaily: now, dailyStreak: streak });
-        db.addTransaction(userId, 'daily', amount, `مكافأة يومية — التتابع ${streak}`);
+        const credited = db.addMoney(userId, amount);
+        if (credited <= 0) {
+            return interaction.reply({ content: '❌ محفظتك واصلة للسقف؛ اصرف جزء من رصيدك قبل ما تاخذ المكافأة.', flags: MessageFlags.Ephemeral });
+        }
+        db.updateFields(userId, { lastDaily: now, dailyStreak: streak });
+        db.addTransaction(userId, 'daily', credited, `مكافأة يومية — التتابع ${streak}`);
 
         const embed = new EmbedBuilder()
             .setColor('#FFD700')
             .setTitle('🎁 مكافأتك اليومية!')
             .setDescription([
-                `انضاف **${amount.toLocaleString()} ${config.currency}** لمحفظتك! 💰`,
+                `انضاف **${credited.toLocaleString()} ${config.currency}** لمحفظتك! 💰`,
                 '',
                 `🔥 **أيام التتابع:** ${streak} يوم ورا بعض`,
                 `⭐ **مكافأة التتابع:** +${bonus.toLocaleString()} ${config.currency}`,
+                credited < amount ? 'وصلت سقف المحفظة، فاستلمت المتبقي من المكافأة بس.' : '',
                 streak >= 7 ? '\n🏆 **عاشت إيدك، أسبوع كامل ورا بعض!** (خصم خاص قريباً)' : '',
             ].join('\n'))
             .setTimestamp();
@@ -254,17 +259,23 @@ async function handleEcoButton(interaction) {
         const job = JOBS[Math.floor(Math.random() * JOBS.length)];
         const earned = Math.floor(Math.random() * (job.max - job.min + 1)) + job.min;
 
-        db.updateFields(userId, { balance: (userData.balance || 0) + earned, lastWork: now });
-        db.addTransaction(userId, 'work', earned, `شغل: ${job.name}`);
+        const credited = db.addMoney(userId, earned);
+        if (credited <= 0) {
+            return interaction.reply({ content: '❌ محفظتك واصلة للسقف؛ اصرف جزء من رصيدك قبل لا تشتغل.', flags: MessageFlags.Ephemeral });
+        }
+        db.updateFields(userId, { lastWork: now });
+        db.addTransaction(userId, 'work', credited, `شغل: ${job.name}`);
         try { levels.addXP(userId, 3, interaction); } catch (_) { }
 
+        const newBalance = db.getUserData(userId).balance || 0;
         const embed = new EmbedBuilder()
             .setColor('#00CED1')
             .setTitle(`${job.emoji} شغل مرتب!`)
             .setDescription([
-                `اشتغلت **${job.name}** وكسبت **${earned.toLocaleString()} ${config.currency}**! 🎉`,
+                `اشتغلت **${job.name}** وكسبت **${credited.toLocaleString()} ${config.currency}**! 🎉`,
+                credited < earned ? 'وصلت سقف المحفظة، فاستلمت المتبقي من الأجر بس.' : '',
                 '',
-                `💰 **رصيدك الجديد:** ${((userData.balance || 0) + earned).toLocaleString()} ${config.currency}`,
+                `💰 **رصيدك الجديد:** ${newBalance.toLocaleString()} ${config.currency}`,
             ].join('\n'))
             .setTimestamp();
 
@@ -506,10 +517,18 @@ async function handleEcoModal(interaction) {
         if (!amount || amount <= 0) return interaction.reply({ content: '❌ المبلغ مو صحيح!', flags: MessageFlags.Ephemeral });
         if (amount > bal) return interaction.reply({ content: `❌ بمحفظتك بس **${bal.toLocaleString()}**!`, flags: MessageFlags.Ephemeral });
 
-        db.updateFields(userId, { balance: bal - amount, bank: (userData.bank || 0) + amount });
+        const bank = userData.bank || 0;
+        const bankCap = Math.max(db.LIMITS.MAX_BANK, userData.bankCap || 0);
+        if (amount > bankCap - bank) {
+            return interaction.reply({ content: '❌ مساحة البنك ما تكفي لهالمبلغ.', flags: MessageFlags.Ephemeral });
+        }
+        if (!db.transferToBank(userId, amount)) {
+            return interaction.reply({ content: '❌ ما گدرت أنفذ الإيداع؛ ما تغير رصيدك.', flags: MessageFlags.Ephemeral });
+        }
+        const freshUserData = db.getUserData(userId);
         db.addTransaction(userId, 'deposit', amount, 'إيداع بالبنك');
 
-        const embed = bankEmbed('🏦 تم الإيداع', `حطّيت **${amount.toLocaleString()} ${config.currency}** بالبنك!`, bal - amount, (userData.bank || 0) + amount);
+        const embed = bankEmbed('🏦 تم الإيداع', `حطّيت **${amount.toLocaleString()} ${config.currency}** بالبنك!`, freshUserData.balance || 0, freshUserData.bank || 0);
         await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
         const panel = await buildMainPanel(userId, interaction.client);
         await interaction.message.edit({ ...panel }).catch(() => { });
@@ -526,10 +545,16 @@ async function handleEcoModal(interaction) {
         if (!amount || amount <= 0) return interaction.reply({ content: '❌ المبلغ مو صحيح!', flags: MessageFlags.Ephemeral });
         if (amount > bank) return interaction.reply({ content: `❌ بالبنك بس **${bank.toLocaleString()}**!`, flags: MessageFlags.Ephemeral });
 
-        db.updateFields(userId, { balance: (userData.balance || 0) + amount, bank: bank - amount });
+        if (amount > db.LIMITS.MAX_WALLET - (userData.balance || 0)) {
+            return interaction.reply({ content: '❌ المبلغ يتجاوز سعة المحفظة؛ اسحب مبلغ أقل أو اصرف من رصيدك أولاً.', flags: MessageFlags.Ephemeral });
+        }
+        if (!db.transferFromBank(userId, amount)) {
+            return interaction.reply({ content: '❌ ما گدرت أنفذ السحب؛ ما تغير رصيدك.', flags: MessageFlags.Ephemeral });
+        }
+        const freshUserData = db.getUserData(userId);
         db.addTransaction(userId, 'withdraw', amount, 'سحب من البنك');
 
-        const embed = bankEmbed('💵 تم السحب', `سحبت **${amount.toLocaleString()} ${config.currency}** لمحفظتك!`, (userData.balance || 0) + amount, bank - amount);
+        const embed = bankEmbed('💵 تم السحب', `سحبت **${amount.toLocaleString()} ${config.currency}** لمحفظتك!`, freshUserData.balance || 0, freshUserData.bank || 0);
         await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
         const panel = await buildMainPanel(userId, interaction.client);
         await interaction.message.edit({ ...panel }).catch(() => { });
@@ -555,10 +580,10 @@ async function handleEcoModal(interaction) {
             amount = space;
         }
 
-        db.updateFields(userId, {
-            balance: walletBal - amount,
-            vaultBalance: vaultBal + amount
-        });
+        if (!db.transferToVault(userId, amount)) {
+            return interaction.reply({ content: '❌ ما گدرت أنفذ الإيداع بالخزنة؛ ما تغير رصيدك.', flags: MessageFlags.Ephemeral });
+        }
+        const freshUserData = db.getUserData(userId);
         db.addTransaction(userId, 'vault_deposit', amount, 'إيداع بالخزنة');
 
         const embed = new EmbedBuilder()
@@ -566,8 +591,8 @@ async function handleEcoModal(interaction) {
             .setTitle('🔐 إيداع بالخزنة')
             .setDescription(`حطّيت **${amount.toLocaleString()} ${config.currency}** بخزنتك الشخصية! ✅`)
             .addFields(
-                { name: '💰 المحفظة', value: `${(walletBal - amount).toLocaleString()} ${config.currency}`, inline: true },
-                { name: '🔐 الخزنة', value: `${(vaultBal + amount).toLocaleString()} / ${vaultCap.toLocaleString()} ${config.currency}`, inline: true }
+                { name: '💰 المحفظة', value: `${(freshUserData.balance || 0).toLocaleString()} ${config.currency}`, inline: true },
+                { name: '🔐 الخزنة', value: `${(freshUserData.vaultBalance || 0).toLocaleString()} / ${vaultCap.toLocaleString()} ${config.currency}`, inline: true }
             ).setTimestamp();
 
         await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
@@ -586,10 +611,13 @@ async function handleEcoModal(interaction) {
         if (!amount || amount <= 0) return interaction.reply({ content: '❌ المبلغ مو صحيح!', flags: MessageFlags.Ephemeral });
         if (amount > vaultBal) return interaction.reply({ content: `❌ بخزنتك بس **${vaultBal.toLocaleString()}**!`, flags: MessageFlags.Ephemeral });
 
-        db.updateFields(userId, {
-            balance: (userData.balance || 0) + amount,
-            vaultBalance: vaultBal - amount
-        });
+        if (amount > db.LIMITS.MAX_WALLET - (userData.balance || 0)) {
+            return interaction.reply({ content: '❌ المبلغ يتجاوز سعة المحفظة؛ اسحب مبلغ أقل أو اصرف من رصيدك أولاً.', flags: MessageFlags.Ephemeral });
+        }
+        if (!db.transferFromVault(userId, amount)) {
+            return interaction.reply({ content: '❌ ما گدرت أنفذ السحب من الخزنة؛ ما تغير رصيدك.', flags: MessageFlags.Ephemeral });
+        }
+        const freshUserData = db.getUserData(userId);
         db.addTransaction(userId, 'vault_withdraw', amount, 'سحب من الخزنة');
 
         const embed = new EmbedBuilder()
@@ -597,8 +625,8 @@ async function handleEcoModal(interaction) {
             .setTitle('🔐 سحب من الخزنة')
             .setDescription(`سحبت **${amount.toLocaleString()} ${config.currency}** من الخزنة لمحفظتك! ✅`)
             .addFields(
-                { name: '💰 المحفظة', value: `${((userData.balance || 0) + amount).toLocaleString()} ${config.currency}`, inline: true },
-                { name: '🔐 الخزنة', value: `${(vaultBal - amount).toLocaleString()} ${config.currency}`, inline: true }
+                { name: '💰 المحفظة', value: `${(freshUserData.balance || 0).toLocaleString()} ${config.currency}`, inline: true },
+                { name: '🔐 الخزنة', value: `${(freshUserData.vaultBalance || 0).toLocaleString()} ${config.currency}`, inline: true }
             ).setTimestamp();
 
         await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });

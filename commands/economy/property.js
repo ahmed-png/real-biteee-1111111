@@ -93,20 +93,28 @@ async function buyProperty(context, type, userData, userId, isInteraction = fals
     if (!userData.properties) userData.properties = {};
     if (userData.properties[type]) return context.reply({ content: '❌ عندك هالعقار من قبل!', ephemeral: isInteraction });
 
-    userData.balance -= property.price;
-    userData.properties[type] = {
+    if (!db.removeMoney(userId, property.price)) {
+        return context.reply({
+            content: '❌ ما كدرنا نخصم قيمة العقار؛ تأكد من رصيدك وحاول مرة ثانية.',
+            ephemeral: isInteraction
+        });
+    }
+
+    const updatedProperties = { ...userData.properties };
+    updatedProperties[type] = {
         boughtAt: Date.now(),
         lastCollected: Date.now()
     };
 
-    db.updateUserData(userId, userData);
+    db.updateFields(userId, { properties: updatedProperties });
+    const remainingBalance = db.getUserData(userId).balance;
 
     const embed = PremiumEmbedBuilder.success(
         'مبروك البيت الجديد! 🏠',
         `اشتريت **${property.name}** بنجاح.`,
         [
             { name: 'دخلك اليومي', value: `${property.income.toLocaleString()} ${config.currency}`, inline: true },
-            { name: 'الباقي برصيدك', value: `${userData.balance.toLocaleString()} ${config.currency}`, inline: true }
+            { name: 'الباقي برصيدك', value: `${remainingBalance.toLocaleString()} ${config.currency}`, inline: true }
         ]
     );
 
@@ -125,22 +133,40 @@ async function collectIncome(context, userData, userId, isInteraction = false) {
     let totalIncome = 0;
     const now = Date.now();
     const oneDay = 24 * 60 * 60 * 1000;
+    let remainingSpace = Math.max(0, db.LIMITS.MAX_WALLET - (userData.balance || 0));
+    const updatedProperties = { ...userData.properties };
 
     for (const [type, data] of Object.entries(userData.properties)) {
         const prop = properties[type];
-        const days = Math.floor((now - data.lastCollected) / oneDay);
-        if (days > 0) {
-            totalIncome += prop.income * days;
-            data.lastCollected = now;
-        }
+        if (!prop || !Number.isFinite(data.lastCollected)) continue;
+        const daysAvailable = Math.floor((now - data.lastCollected) / oneDay);
+        const daysToPay = Math.min(daysAvailable, Math.floor(remainingSpace / prop.income));
+        if (daysToPay <= 0) continue;
+
+        const income = prop.income * daysToPay;
+        totalIncome += income;
+        remainingSpace -= income;
+        updatedProperties[type] = {
+            ...data,
+            lastCollected: data.lastCollected + daysToPay * oneDay,
+        };
     }
 
-    if (totalIncome <= 0) return context.reply({ content: '⏰ بعد ما مرّت 24 ساعة على آخر جمع لعقاراتك!', ephemeral: isInteraction });
+    if (totalIncome <= 0) {
+        const content = remainingSpace <= 0
+            ? '❌ محفظتك واصلة للسقف؛ اصرف جزء من رصيدك قبل جمع دخل العقارات.'
+            : '⏰ بعد ما مرّت 24 ساعة على آخر جمع لعقاراتك!';
+        return context.reply({ content, ephemeral: isInteraction });
+    }
 
-    userData.balance += totalIncome;
-    db.updateUserData(userId, userData);
+    const credited = db.addMoney(userId, totalIncome);
+    if (credited !== totalIncome) {
+        return context.reply({ content: '❌ ما گدرت أضيف دخل العقارات كامل؛ ما حدثت وقت الجمع.', ephemeral: isInteraction });
+    }
+    db.updateFields(userId, { properties: updatedProperties });
+    db.addTransaction(userId, 'property_income', credited, 'دخل العقارات');
 
-    const msg = `✅ جمعت أرباح عقاراتك، وقيمتها **${totalIncome.toLocaleString()}** ${config.currency}!`;
+    const msg = `✅ جمعت أرباح عقاراتك، وقيمتها **${credited.toLocaleString()}** ${config.currency}!`;
     if (isInteraction) {
         await context.reply({ content: msg, ephemeral: true });
     } else {

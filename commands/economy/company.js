@@ -193,10 +193,19 @@ module.exports = {
                 if (!ud.company || (ud.company.profit || 0) <= 0)
                     return interaction.reply({ content: '❌ ما عندك أرباح جاهزة!', flags: [MessageFlags.Ephemeral] });
                 const profit = ud.company.profit;
-                ud.balance = (ud.balance || 0) + profit;
-                ud.company.profit = 0;
-                db.updateUserData(authorId, ud);
-                return interaction.reply({ content: `✅ جمعت **${profit.toLocaleString()}** 💰 وانضافت لمحفظتك!`, flags: [MessageFlags.Ephemeral] });
+                const credited = db.addMoney(authorId, profit);
+                if (credited <= 0) {
+                    return interaction.reply({ content: '❌ محفظتك واصلة للسقف؛ اصرف جزء من رصيدك قبل جمع الأرباح.', flags: [MessageFlags.Ephemeral] });
+                }
+                const freshUser = db.getUserData(authorId);
+                db.updateUserData(authorId, {
+                    company: { ...freshUser.company, profit: Math.max(0, freshUser.company.profit - credited) },
+                });
+                db.addTransaction(authorId, 'company_profit', credited, 'أرباح الشركة');
+                return interaction.reply({
+                    content: `✅ جمعت **${credited.toLocaleString()}** 💰 وانضافت لمحفظتك.${credited < profit ? ' الباقي بقى محفوظ بأرباح الشركة لأن محفظتك وصلت للسقف.' : ''}`,
+                    flags: [MessageFlags.Ephemeral],
+                });
             }
 
             // تبديل حالة التوظيف
@@ -324,9 +333,11 @@ module.exports = {
                 if ((userData.balance || 0) < 20000)
                     return interaction.reply({ content: `❌ تحتاج **20,000** 💰 حتى تأسس. رصيدك: **${(userData.balance || 0).toLocaleString()}**`, flags: [MessageFlags.Ephemeral] });
 
-                userData.balance -= 20000;
-                userData.company = { name, employees: [], pendingApps: [], profit: 0, createdAt: Date.now(), hiringOpen: false };
-                db.updateUserData(authorId, userData);
+                if (!db.removeMoney(authorId, 20000)) {
+                    return interaction.reply({ content: '❌ ما كدرنا نخصم كلفة تأسيس الشركة؛ تأكد من رصيدك وحاول مرة ثانية.', flags: [MessageFlags.Ephemeral] });
+                }
+                const company = { name, employees: [], pendingApps: [], profit: 0, createdAt: Date.now(), hiringOpen: false };
+                db.updateFields(authorId, { company });
                 await interaction.reply({ content: `🏢 تأسست **${name}** بنجاح! اكتب \`شركة\` حتى تديرها.`, flags: [MessageFlags.Ephemeral] });
                 await this.refreshCompaniesChannel(interaction.guild);
                 return;
@@ -565,11 +576,11 @@ module.exports = {
             if (userData.company) return context.reply('❌ عندك شركة من قبل!');
             if ((userData.balance || 0) < 20000) return context.reply('❌ تحتاج 20,000 💰 حتى تأسس!');
 
-            userData.balance -= 20000;
-            userData.company = { name, employees: [], pendingApps: [], profit: 0, createdAt: Date.now(), hiringOpen: false };
-            db.updateUserData(author.id, userData);
+            if (!db.removeMoney(author.id, 20000)) return context.reply('❌ ما كدرنا نخصم كلفة تأسيس الشركة؛ تأكد من رصيدك وحاول مرة ثانية.');
+            const company = { name, employees: [], pendingApps: [], profit: 0, createdAt: Date.now(), hiringOpen: false };
+            db.updateFields(author.id, { company });
             await context.reply(`✅ تأسست **"${name}"** بنجاح! 🏢`);
-            await this.sendDashboard(context, author, userData);
+            await this.sendDashboard(context, author, db.getUserData(author.id));
             if (context.guild) await this.refreshCompaniesChannel(context.guild);
         } catch (e) {
             appLogger.error('[handleCreate]:', e);

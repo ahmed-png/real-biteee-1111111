@@ -80,6 +80,12 @@ const auditActionLabels = {
 };
 
 const missingChannelWarnings = new Set();
+const LOG_COLORS = {
+    success: 0x55B78D,
+    warning: 0xD6AA58,
+    danger: 0xD66F78,
+    info: 0x6399A2,
+};
 
 // استثناء البوت من السجلات
 // لا يجب أن يُسجَّل البوت كـ executor لمخالفة في سجلات الحماية
@@ -104,6 +110,36 @@ function _isBotAction(executor) {
     if (_botId && executor.id === _botId) return true;
     if (executor.bot === true) return true;
     return false;
+}
+
+function getLogColor(color) {
+    if ([0xED4245, 0xE74C3C, 0xFF0000, 0x8B0000].includes(color)) return LOG_COLORS.danger;
+    if ([0xFFA500, 0xFEE75C, 0xE67E22].includes(color)) return LOG_COLORS.warning;
+    if ([0x00FF00, 0x57F287, 0x2ECC71, 0x27AE60].includes(color)) return LOG_COLORS.success;
+    return LOG_COLORS.info;
+}
+
+function prepareLogEmbed(guild, embed) {
+    const guildName = formatMessageContent(guild.name || 'سجل السيرفر', 80);
+    const guildIcon = typeof guild.iconURL === 'function' ? guild.iconURL({ size: 64 }) : null;
+    const footer = embed.data.footer;
+    const footerDetail = footer?.text ? formatMessageContent(footer.text, 700) : `Guild ID: ${guild.id}`;
+
+    embed.setColor(getLogColor(embed.data.color));
+    if (!embed.data.author) {
+        embed.setAuthor({
+            name: `${guildName} · سجل الأحداث`.slice(0, 256),
+            ...(guildIcon ? { iconURL: guildIcon } : {}),
+        });
+    }
+    embed.setFooter({
+        text: `${guildName} · ${footerDetail}`.slice(0, 2048),
+        ...(footer?.icon_url
+            ? { iconURL: footer.icon_url }
+            : guildIcon ? { iconURL: guildIcon } : {}),
+    });
+    if (!embed.data.timestamp) embed.setTimestamp();
+    return embed;
 }
 
 // إرسال Log إلى قناة السجلات
@@ -141,7 +177,10 @@ async function sendLog(guild, embed) {
     }
 
     try {
-        await logChannel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+        await logChannel.send({
+            embeds: [prepareLogEmbed(guild, embed)],
+            allowedMentions: { parse: [] },
+        });
         missingChannelWarnings.delete(guild.id);
         return true;
     } catch (error) {
@@ -187,8 +226,10 @@ function clipAuditValue(value, maxLength = 220) {
     return text;
 }
 
-function formatLogValue(value) {
-    return clipAuditValue(value, 140).replace(/`/g, "'").replace(/\r?\n/g, ' ');
+function formatLogValue(value, maxLength = 140) {
+    return formatMessageContent(clipAuditValue(value, maxLength), maxLength)
+        .replace(/`/g, "'")
+        .replace(/\r?\n/g, ' ');
 }
 
 function formatMessageContent(content, maxLength = 900) {
@@ -251,28 +292,32 @@ async function logAuditEntry(entry, guild) {
         .setTitle(`🧾 ${actionLabel}`.slice(0, 256))
         .setDescription('تم رصد تغيير أو إجراء إداري في السيرفر.')
         .addFields(
-            { name: '👮 المنفذ', value: clipAuditValue(executorId ? `${executorName} (${executorId})` : executorName, 250), inline: true },
-            { name: '🎯 الهدف', value: clipAuditValue(targetValue, 250), inline: true },
+            { name: '👮 المنفذ', value: formatMessageContent(clipAuditValue(executorId ? `${executorName} (${executorId})` : executorName, 250), 250), inline: true },
+            { name: '🎯 الهدف', value: formatMessageContent(clipAuditValue(targetValue, 250), 250), inline: true },
         )
         .setTimestamp(entry.createdAt || new Date())
         .setFooter({ text: `Audit ID: ${entry.id || 'غير متاح'} • Action: ${entry.action}` });
 
     if (entry.reason) {
-        embed.addFields({ name: '📋 السبب', value: clipAuditValue(entry.reason, 900), inline: false });
+        embed.addFields({ name: '📋 السبب', value: formatMessageContent(entry.reason, 900), inline: false });
     }
 
     if (Array.isArray(entry.changes) && entry.changes.length > 0) {
         const changes = entry.changes.slice(0, 7).map(change => {
-            const before = change.old === undefined ? '—' : clipAuditValue(change.old, 150);
-            const after = change.new === undefined ? '—' : clipAuditValue(change.new, 150);
-            return `• **${clipAuditValue(change.key, 80)}**\nقبل: ${before}\nبعد: ${after}`;
+            const before = change.old === undefined ? '—' : formatLogValue(change.old, 150);
+            const after = change.new === undefined ? '—' : formatLogValue(change.new, 150);
+            return `• **${formatMessageContent(clipAuditValue(change.key, 80), 80)}**\nقبل: ${before}\nبعد: ${after}`;
         }).join('\n');
         const remaining = entry.changes.length > 7 ? `\n… و${entry.changes.length - 7} تغيير آخر` : '';
         embed.addFields({ name: '🔎 التفاصيل', value: `${changes}${remaining}`.slice(0, 1024), inline: false });
     }
 
     if (entry.extra) {
-        embed.addFields({ name: 'ℹ️ معلومات إضافية', value: clipAuditValue(entry.extra, 900), inline: false });
+        embed.addFields({
+            name: 'ℹ️ معلومات إضافية',
+            value: formatMessageContent(clipAuditValue(entry.extra, 900), 900),
+            inline: false,
+        });
     }
 
     return sendLog(guild, embed);
@@ -288,8 +333,10 @@ async function logAutoModerationExecution(execution) {
         3: 'إيقاف العضو مؤقتاً',
         4: 'منع التفاعل',
     };
-    const ruleName = execution.autoModerationRule?.name || execution.ruleId || 'قاعدة غير معروفة';
-    const channelName = execution.channel ? `#${execution.channel.name}` : execution.channelId || 'غير محددة';
+    const ruleName = formatMessageContent(execution.autoModerationRule?.name || execution.ruleId || 'قاعدة غير معروفة', 200);
+    const channelName = execution.channel
+        ? `#${formatMessageContent(execution.channel.name, 120)}`
+        : execution.channelId || 'غير محددة';
     const embed = new EmbedBuilder()
         .setColor('#FEE75C')
         .setTitle('🛡️ تنفيذ إجراء AutoMod')
@@ -902,8 +949,9 @@ async function logInviteCreate(invite) {
     const embed = new EmbedBuilder()
         .setColor('#57F287')
         .setTitle('🔗 رابط دعوة جديد')
-        .setDescription(`**الرابط:** ${invite.url}`)
+        .setDescription('تم إنشاء رابط دعوة جديد للسيرفر.')
         .addFields(
+            { name: '🔑 رمز الدعوة', value: `\`${formatMessageContent(invite.code, 100)}\``, inline: true },
             { name: '📣 القناة', value: `${invite.channel}`, inline: true },
             { name: '👮 المنشئ', value: executorText, inline: true },
             { name: '⏳ الاستخدامات المسموحة', value: invite.maxUses === 0 ? 'غير محدود' : `${invite.maxUses}`, inline: true },

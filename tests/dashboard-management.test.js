@@ -116,6 +116,99 @@ test('bot-owner command control rejects unknown commands and applies valid chang
     assert.deepEqual(commandActions, [['disable', 'ping'], ['enable', 'ping']]);
 });
 
+test('bot-owner economy control validates amounts, actions, and wallet limits', async () => {
+    const userId = '123456789012345678';
+    const user = { userId, balance: 49_999_900 };
+    const originalGetUserData = db.getUserData;
+    const originalAddMoney = db.addMoney;
+    const originalRemoveMoney = db.removeMoney;
+    const originalUpdateUserData = db.updateUserData;
+    const originalAddTransaction = db.addTransaction;
+    const mutations = [];
+    db.getUserData = () => user;
+    db.addMoney = (_id, amount) => {
+        mutations.push(['add', amount]);
+        user.balance += amount;
+        return amount;
+    };
+    db.removeMoney = (_id, amount) => {
+        mutations.push(['remove', amount]);
+        user.balance -= amount;
+        return true;
+    };
+    db.updateUserData = (_id, updates) => {
+        mutations.push(['set', updates.balance]);
+        Object.assign(user, updates);
+    };
+    db.addTransaction = (...args) => mutations.push(['transaction', ...args]);
+
+    try {
+        const invalidAction = await request('/api/bot-owner/economy', {
+            method: 'POST',
+            body: JSON.stringify({ userId, amount: 10, action: 'credit' }),
+        });
+        const fractional = await request('/api/bot-owner/economy', {
+            method: 'POST',
+            body: JSON.stringify({ userId, amount: 0.5, action: 'add' }),
+        });
+        const overCap = await request('/api/bot-owner/economy', {
+            method: 'POST',
+            body: JSON.stringify({ userId, amount: 101, action: 'add' }),
+        });
+        assert.equal(invalidAction.status, 400);
+        assert.equal(fractional.status, 400);
+        assert.equal(overCap.status, 400);
+        assert.deepEqual(mutations, []);
+
+        const added = await request('/api/bot-owner/economy', {
+            method: 'POST',
+            body: JSON.stringify({ userId, amount: 100, action: 'add' }),
+        });
+        assert.equal(added.status, 200);
+        assert.equal((await added.json()).balance, 50_000_000);
+        assert.equal(mutations[0][0], 'add');
+        assert.equal(mutations.at(-1)[0], 'transaction');
+    } finally {
+        db.getUserData = originalGetUserData;
+        db.addMoney = originalAddMoney;
+        db.removeMoney = originalRemoveMoney;
+        db.updateUserData = originalUpdateUserData;
+        db.addTransaction = originalAddTransaction;
+    }
+});
+
+test('bot-owner announcements suppress mass mentions and reject oversized messages', async () => {
+    const channelId = '234567890123456789';
+    const sent = [];
+    const originalChannels = client.channels;
+    client.channels = {
+        fetch: async id => id === channelId
+            ? { isTextBased: () => true, send: async payload => sent.push(payload) }
+            : null,
+    };
+
+    try {
+        const oversized = await request('/api/bot-owner/announce', {
+            method: 'POST',
+            body: JSON.stringify({ channelId, message: 'x'.repeat(2001) }),
+        });
+        assert.equal(oversized.status, 400);
+
+        const sentResponse = await request('/api/bot-owner/announce', {
+            method: 'POST',
+            body: JSON.stringify({ channelId, message: '@everyone maintenance soon' }),
+        });
+        assert.equal(sentResponse.status, 200);
+        assert.deepEqual(sent, [{
+            content: '@everyone maintenance soon',
+            allowedMentions: { parse: [] },
+        }]);
+    } finally {
+        if (originalChannels === undefined) delete client.channels;
+        else client.channels = originalChannels;
+    }
+});
+
 test('bot-owner stats exposes canonical commands and their disabled state', async () => {
     const originalGet = botSettings.get;
     const originalGetAll = botSettings.getAll;

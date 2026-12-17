@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const mongoDb = require('../src/database/db');
 const legacyDb = require('../utils/database');
+const config = require('../config');
 const { Guild, User } = require('../src/database/models');
 
 test('MongoDB database exposes the compatibility API', () => {
@@ -20,6 +21,51 @@ test('money operations reject invalid amounts without touching storage', () => {
     assert.equal(mongoDb.transferMoney('same-user', 'same-user', 10), false);
 });
 
+test('configured wallet and bank limits match the database caps', async t => {
+    t.mock.method(User, 'updateOne', () => Promise.resolve());
+    const userId = `limit-check-${Date.now()}`;
+
+    assert.equal(config.maxWalletBalance, mongoDb.LIMITS.MAX_WALLET);
+    assert.equal(config.maxBankBalance, mongoDb.LIMITS.MAX_BANK);
+    assert.ok(Object.values(config.shopItems).every(item => item.price <= mongoDb.LIMITS.MAX_WALLET));
+    mongoDb.updateUserData(userId, {
+        balance: mongoDb.LIMITS.MAX_WALLET - 1,
+        bank: mongoDb.LIMITS.MAX_BANK - 1,
+    });
+
+    assert.equal(mongoDb.addMoney(userId, 10), 1);
+    assert.equal(mongoDb.addMoneyToBank(userId, 10), 1);
+    assert.equal(mongoDb.getUserData(userId).balance, mongoDb.LIMITS.MAX_WALLET);
+    assert.equal(mongoDb.getUserData(userId).bank, mongoDb.LIMITS.MAX_BANK);
+    await new Promise(resolve => setImmediate(resolve));
+});
+
+test('bank and vault transfers update both sides atomically and honor configured caps', async t => {
+    t.mock.method(User, 'updateOne', () => Promise.resolve());
+    const userId = `account-transfer-${Date.now()}`;
+    mongoDb.updateUserData(userId, {
+        balance: 100,
+        bank: mongoDb.LIMITS.MAX_BANK - 50,
+        vaultBalance: 90,
+        vaultCap: 100,
+    });
+
+    assert.equal(mongoDb.transferToBank(userId, 51), false);
+    assert.equal(mongoDb.getUserData(userId).balance, 100);
+    assert.equal(mongoDb.getUserData(userId).bank, mongoDb.LIMITS.MAX_BANK - 50);
+    assert.equal(mongoDb.transferToBank(userId, 50), true);
+    assert.equal(mongoDb.getUserData(userId).balance, 50);
+    assert.equal(mongoDb.getUserData(userId).bank, mongoDb.LIMITS.MAX_BANK);
+    assert.equal(mongoDb.transferFromBank(userId, 50), true);
+    assert.equal(mongoDb.transferToVault(userId, 11), false);
+    assert.equal(mongoDb.transferToVault(userId, 10), true);
+    assert.equal(mongoDb.transferFromVault(userId, 101), false);
+    assert.equal(mongoDb.transferFromVault(userId, 10), true);
+    assert.equal(mongoDb.getUserData(userId).balance, 100);
+    assert.equal(mongoDb.getUserData(userId).vaultBalance, 90);
+    await new Promise(resolve => setImmediate(resolve));
+});
+
 test('wallet transfers roll back when the recipient cannot receive the full amount', async t => {
     let writeCount = 0;
     t.mock.method(User, 'updateOne', () => {
@@ -31,11 +77,11 @@ test('wallet transfers roll back when the recipient cannot receive the full amou
     const recipientId = `transfer-recipient-${suffix}`;
 
     mongoDb.updateUserData(senderId, { balance: 1000 });
-    mongoDb.updateUserData(recipientId, { balance: 4_999_999 });
+    mongoDb.updateUserData(recipientId, { balance: mongoDb.LIMITS.MAX_WALLET - 1 });
 
     assert.equal(mongoDb.transferMoney(senderId, recipientId, 100), false);
     assert.equal(mongoDb.getUserData(senderId).balance, 1000);
-    assert.equal(mongoDb.getUserData(recipientId).balance, 4_999_999);
+    assert.equal(mongoDb.getUserData(recipientId).balance, mongoDb.LIMITS.MAX_WALLET - 1);
     await new Promise(resolve => setImmediate(resolve));
     assert.ok(writeCount > 0);
 });

@@ -93,3 +93,44 @@ test('bot-owner token can use legacy control routes', async () => {
     assert.equal(response.status, 200);
     assert.deepEqual(settingWrites, [['autoMessagesEnabled', false]]);
 });
+
+test('legacy economy controls enforce the same wallet cap and validation as the current dashboard', async () => {
+    const userId = '123456789012345678';
+    const user = { userId, balance: db.LIMITS.MAX_WALLET - 100 };
+    const originalGetUserData = db.getUserData;
+    const originalAddMoney = db.addMoney;
+    const originalAddTransaction = db.addTransaction;
+    const transactions = [];
+    db.getUserData = () => user;
+    db.addMoney = (_id, amount) => {
+        user.balance += amount;
+        return amount;
+    };
+    db.addTransaction = (...args) => transactions.push(args);
+
+    try {
+        const invalidAction = await request('/api/control/economy_manage', botOwnerToken, {
+            method: 'POST',
+            body: JSON.stringify({ userId, amount: 10, action: 'credit' }),
+        });
+        const overCap = await request('/api/control/economy_manage', botOwnerToken, {
+            method: 'POST',
+            body: JSON.stringify({ userId, amount: 101, action: 'add' }),
+        });
+        assert.equal(invalidAction.status, 400);
+        assert.equal(overCap.status, 400);
+
+        const added = await request('/api/control/economy_manage', botOwnerToken, {
+            method: 'POST',
+            body: JSON.stringify({ userId, amount: 100, action: 'add' }),
+        });
+        assert.equal(added.status, 200);
+        assert.equal((await added.json()).balance, db.LIMITS.MAX_WALLET);
+        assert.equal(user.balance, db.LIMITS.MAX_WALLET);
+        assert.equal(transactions[0][2], 100);
+    } finally {
+        db.getUserData = originalGetUserData;
+        db.addMoney = originalAddMoney;
+        db.addTransaction = originalAddTransaction;
+    }
+});

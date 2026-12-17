@@ -17,6 +17,7 @@ const logChannel = {
 };
 const guild = {
     id: 'logger-test-guild',
+    name: 'Test server',
     channels: { cache: new Map([[logChannel.id, logChannel]]) },
     members: { me: { permissions: { has: () => false } } },
     iconURL: () => null,
@@ -49,9 +50,33 @@ test('audit logger sends actor, target, reason and changes to the configured cha
     assert.deepEqual(sentPayloads.at(-1).allowedMentions, { parse: [] });
     const embed = sentPayloads.at(-1).embeds[0].data;
     assert.match(embed.title, /Webhook/);
+    assert.match(embed.author.name, /Test server.*سجل الأحداث/);
+    assert.match(embed.footer.text, /Test server.*Audit ID: audit-123/);
+    assert.ok(embed.timestamp);
+    assert.ok(embed.color);
     assert.match(embed.fields.find(field => field.name === '👮 المنفذ').value, /moderator-1/);
     assert.match(embed.fields.find(field => field.name === '🎯 الهدف').value, /webhook-1/);
     assert.match(embed.fields.find(field => field.name === '🔎 التفاصيل').value, /New name/);
+});
+
+test('invite creation logs keep the code but never expose the raw invite URL', async () => {
+    const sentCount = sentPayloads.length;
+    await logger.logInviteCreate({
+        guild,
+        code: 'safe-code',
+        url: 'https://discord.gg/safe-code',
+        channel: { toString: () => '#general' },
+        inviter: { id: 'member-1', toString: () => '<@member-1>' },
+        maxUses: 0,
+        maxAge: 0,
+        expiresTimestamp: null,
+    });
+
+    assert.equal(sentPayloads.length, sentCount + 1);
+    const embed = sentPayloads.at(-1).embeds[0].data;
+    const output = JSON.stringify(embed);
+    assert.match(output, /safe-code/);
+    assert.doesNotMatch(output, /https?:\/\/|discord\.gg\//);
 });
 
 test('audit logger leaves events with dedicated detailed log handlers to those handlers', async () => {

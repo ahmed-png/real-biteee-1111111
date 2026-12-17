@@ -93,26 +93,29 @@ module.exports = {
                 return message.reply(`❌ ما تگدر تاخذ أكثر من **5,000** ${config.currency} ببداية مشوارك.`);
             }
 
-            const interest = Math.floor(amount * 0.05);
-            const totalDue = amount + interest;
+            const credited = db.addMoney(message.author.id, amount);
+            if (credited <= 0) {
+                return message.reply('❌ محفظتك واصلة للسقف؛ اصرف جزء من رصيدك قبل لا تاخذ قرض.');
+            }
+            const actualInterest = Math.floor(credited * 0.05);
+            const totalDue = credited + actualInterest;
 
             db.updateFields(message.author.id, {
-                balance: (userData.balance || 0) + amount,
                 loan: {
                     amount: totalDue,        // المبلغ الكامل مع الفائدة
-                    originalAmount: amount,
+                    originalAmount: credited,
                     dueDate: Date.now() + 30 * 86400000,
                     takenAt: Date.now()
                 }
             });
-            db.addTransaction(message.author.id, 'loan_borrow', amount, `قرض: ${amount} + ${interest} فائدة`);
+            db.addTransaction(message.author.id, 'loan_borrow', credited, `قرض: ${credited} + ${actualInterest} فائدة`);
 
             const embed = PremiumEmbedBuilder.success(
                 '💸 نزل القرض!',
-                `انضاف **${amount.toLocaleString()} ${config.currency}** لمحفظتك.`,
+                `انضاف **${credited.toLocaleString()} ${config.currency}** لمحفظتك.${credited < amount ? ' المبلغ المتبقي ما انضاف لأن محفظتك قريبة من السقف.' : ''}`,
                 [
-                    { name: '💵 القرض', value: `${amount.toLocaleString()} ${config.currency}`, inline: true },
-                    { name: '📈 الفائدة (5%)', value: `${interest.toLocaleString()} ${config.currency}`, inline: true },
+                    { name: '💵 القرض', value: `${credited.toLocaleString()} ${config.currency}`, inline: true },
+                    { name: '📈 الفائدة (5%)', value: `${actualInterest.toLocaleString()} ${config.currency}`, inline: true },
                     { name: '⚖️ المبلغ الكلي للسداد', value: `${totalDue.toLocaleString()} ${config.currency}`, inline: true },
                     { name: '📅 موعد السداد', value: 'خلال 30 يوم', inline: true },
                     { name: '⚠️ تنبيه', value: 'التأخير يضيف عليك 2% باليوم!', inline: false }

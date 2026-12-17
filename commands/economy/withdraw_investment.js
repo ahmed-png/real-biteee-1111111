@@ -17,18 +17,23 @@ module.exports = {
         }
 
         const amount = userData.investment;
-        userData.balance += amount;
-        userData.investment = 0;
-
-        db.updateUserData(message.author.id, userData);
-        db.addTransaction(message.author.id, 'withdraw_investment', amount, 'سحب الاستثمار');
+        const credited = db.addMoney(message.author.id, amount);
+        if (credited <= 0) {
+            return message.reply('❌ محفظتك واصلة للسقف؛ اصرف جزء من رصيدك قبل سحب الاستثمار.');
+        }
+        db.updateFields(message.author.id, { investment: amount - credited });
+        db.addTransaction(message.author.id, 'withdraw_investment', credited, 'سحب الاستثمار');
+        const newBalance = db.getUserData(message.author.id).balance || 0;
 
         const embed = new EmbedBuilder()
             .setColor('#FFD700')
             .setTitle('📉 سحب الاستثمار')
-            .setDescription(`✅ سحبت **${amount.toLocaleString()} ${config.currency}** من رأس مال استثمارك!`)
+            .setDescription([
+                `✅ سحبت **${credited.toLocaleString()} ${config.currency}** من رأس مال استثمارك!`,
+                credited < amount ? 'باقي رأس المال بقى مستثمراً لأن محفظتك وصلت للسقف.' : '',
+            ].filter(Boolean).join('\n'))
             .addFields(
-                { name: '💰 المحفظة', value: `${userData.balance.toLocaleString()} ${config.currency}`, inline: true }
+                { name: '💰 المحفظة', value: `${newBalance.toLocaleString()} ${config.currency}`, inline: true }
             )
             .setFooter({ text: 'على فكرة: الاستثمار لفترة أطول ممكن يجيب ربح أكثر!' })
             .setTimestamp();

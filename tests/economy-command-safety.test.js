@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const database = require('../utils/database');
 const coreDatabase = require('../src/database/db');
+const config = require('../config');
 const miniGames = require('../commands/games/minigames');
 const marketCommand = require('../commands/economy/market');
 const stocksCommand = require('../commands/economy/stocks');
@@ -39,6 +40,36 @@ test('roulette rejects invalid or non-positive bets without changing the balance
     }
 
     assert.equal(updateCalls, 0);
+});
+
+test('roulette reports only winnings actually credited when the wallet reaches its cap', async t => {
+    const user = { balance: config.maxWalletBalance - 100 };
+    const transactions = [];
+    t.mock.method(Math, 'random', () => 0);
+    t.mock.method(database, 'getUserData', () => user);
+    t.mock.method(database, 'removeMoney', (_userId, amount) => {
+        if (user.balance < amount) return false;
+        user.balance -= amount;
+        return true;
+    });
+    t.mock.method(database, 'addMoney', (_userId, amount) => {
+        const credited = Math.min(amount, config.maxWalletBalance - user.balance);
+        user.balance += credited;
+        return credited;
+    });
+    t.mock.method(database, 'addTransaction', (...args) => transactions.push(args));
+    const casinoCommand = loadCasinoCommand(t);
+    const replies = [];
+
+    await casinoCommand.execute({
+        author: { id: 'wallet-cap-roulette' },
+        async reply(payload) { replies.push(payload); },
+    }, ['roulette', 'green', '100']);
+
+    const payoutField = replies[0].embeds[0].data.fields.find(field => field.name === '🏆 انضاف لمحفظتك');
+    assert.match(payoutField.value, /\+٢٠٠/);
+    assert.equal(user.balance, config.maxWalletBalance);
+    assert.equal(transactions[0][2], 200);
 });
 
 test('crash cashout is credited once and is not paid again at crash settlement', async t => {
@@ -206,7 +237,7 @@ test('simulated market commands reject invalid trade quantities without changing
 
 test('simulated asset sales refuse proceeds that would exceed the wallet cap', async t => {
     const user = {
-        balance: 4_999_999,
+        balance: config.maxWalletBalance - 1,
         portfolio: { gold: { quantity: 1, avgBuyPrice: 5000, totalInvested: 5000 } },
         stocks: { AAPL: 1 },
     };

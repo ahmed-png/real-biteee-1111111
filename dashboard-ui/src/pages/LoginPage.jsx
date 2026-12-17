@@ -41,10 +41,34 @@ export default function LoginPage({ onLogin }) {
 
   return (
     <div className="login-page">
-      <div className="login-box">
-        <div className="login-logo"><RadarLogo /></div>
-        <h2 className="login-title">لوحة تحكم البوت</h2>
-        <p className="login-subtitle">سجّل دخولك حتى تفتح لوحة التحكم.</p>
+      <div className="login-shell">
+        <section className="login-story" aria-label="نبذة عن لوحة الإدارة">
+          <div className="login-story-brand">
+            <div className="login-logo"><RadarLogo /></div>
+            <div>
+              <span className="login-brand-kicker">RADAR · CONTROL</span>
+              <strong>منصة إدارة المجتمع</strong>
+            </div>
+          </div>
+          <div className="login-story-copy">
+            <span className="login-overline">YOUR SERVER, IN FOCUS</span>
+            <h1>كل أدوات مجتمعك،<br /><span>بمكان واحد.</span></h1>
+            <p>إدارة واضحة وسريعة للبوت والسيرفرات، بتجربة مصممة حتى تخليك توصل للي تحتاجه بدون تعقيد.</p>
+          </div>
+          <div className="login-feature-list">
+            <div><span>01</span><strong>تحكم مرتب</strong><small>إعدادات البوت والسيرفر بواجهة واحدة</small></div>
+            <div><span>02</span><strong>متابعة مباشرة</strong><small>مؤشرات الحالة والتحديثات بوضوح</small></div>
+            <div><span>03</span><strong>صلاحيات أوضح</strong><small>كل حساب يشوف مساحة إدارته</small></div>
+          </div>
+          <div className="login-story-foot"><span className="status-dot online" /> مساحة الإدارة الخاصة بيك</div>
+        </section>
+
+        <section className="login-box">
+          <div className="login-form-heading">
+            <span className="login-overline">WELCOME BACK</span>
+            <h2 className="login-title">تسجيل الدخول</h2>
+            <p className="login-subtitle">اختار طريقة الدخول المناسبة لحسابك.</p>
+          </div>
 
         {error && <div className="error-msg">{error}</div>}
 
@@ -96,6 +120,7 @@ export default function LoginPage({ onLogin }) {
             <div>🔑 <strong style={{ color: 'var(--cyan)' }}>مالك السيرفر:</strong> يدير إعدادات سيرفره بس.</div>
           </div>
         </div>
+        </section>
       </div>
     </div>
   )

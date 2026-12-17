@@ -3,6 +3,7 @@ const { requireBotOwner } = require('./auth');
 const dConf = require('../../../utils/dashboard-config');
 const botSettings = require('../../../src/database/bot-settings-db');
 const db = require('../../../src/database/db');
+const { adjustUserBalance } = require('../services/economy-admin');
 const router = express.Router();
 
 // Apply auth middleware to all control routes
@@ -32,19 +33,11 @@ router.post('/settings', (req, res) => {
 });
 
 router.post('/economy_manage', (req, res) => {
-    const { userId, amount, action } = req.body;
-    if (!userId || amount === undefined || !action) return res.status(400).json({ success: false, error: 'بيانات ناقصة' });
-
-    const amt = Number(amount);
-    if (isNaN(amt) || amt < 0) return res.status(400).json({ success: false, error: 'مبلغ غير صالح' });
-
-    const uData = db.getUserData(userId);
-    if (action === 'add') uData.balance = (uData.balance || 0) + amt;
-    else if (action === 'remove') uData.balance = Math.max(0, (uData.balance || 0) - amt);
-    else if (action === 'set') uData.balance = amt;
-
-    db.setUserData(userId, uData);
-    res.json({ success: true });
+    const result = adjustUserBalance(req.body || {});
+    if (result.status !== 200) {
+        return res.status(result.status).json({ success: false, error: result.error });
+    }
+    res.json({ success: true, balance: result.balance });
 });
 
 router.post('/command', (req, res) => {
@@ -58,8 +51,13 @@ router.post('/command', (req, res) => {
 });
 
 router.post('/moderation', async (req, res) => {
-    const { guildId, userId, reason, action } = req.body;
-    if (!guildId || !userId || !action) return res.status(400).json({ success: false, error: 'بيانات ناقصة' });
+    const { guildId, userId, reason, action } = req.body || {};
+    if (typeof guildId !== 'string' || !/^\d{17,20}$/.test(guildId)
+        || typeof userId !== 'string' || !/^\d{17,20}$/.test(userId)
+        || !['warn', 'kick', 'ban', 'unban'].includes(action)
+        || (reason !== undefined && (typeof reason !== 'string' || reason.length > 500))) {
+        return res.status(400).json({ success: false, error: 'بيانات غير صالحة' });
+    }
 
     const client = req.app.get('client');
     if (!client) return res.status(500).json({ success: false, error: 'Bot offline' });
@@ -74,7 +72,8 @@ router.post('/moderation', async (req, res) => {
             db.setUserData(userId, uData);
         } else if (action === 'kick') {
             const member = await guild.members.fetch(userId);
-            if (member) await member.kick(reason || 'من لوحة التحكم');
+            if (!member) return res.status(404).json({ success: false, error: 'العضو غير موجود' });
+            await member.kick(reason || 'من لوحة التحكم');
         } else if (action === 'ban') {
             await guild.members.ban(userId, { reason: reason || 'من لوحة التحكم' });
         } else if (action === 'unban') {
@@ -93,8 +92,11 @@ router.post('/restart', (req, res) => {
 });
 
 router.post('/announce', async (req, res) => {
-    const { channelId, message } = req.body;
-    if (!channelId || !message) return res.status(400).json({ success: false, error: 'بيانات ناقصة' });
+    const { channelId, message } = req.body || {};
+    if (typeof channelId !== 'string' || !/^\d{17,20}$/.test(channelId)
+        || typeof message !== 'string' || !message.trim() || message.length > 2000) {
+        return res.status(400).json({ success: false, error: 'بيانات غير صالحة' });
+    }
 
     const client = req.app.get('client');
     if (!client) return res.status(500).json({ success: false, error: 'Bot offline' });
@@ -102,7 +104,10 @@ router.post('/announce', async (req, res) => {
     try {
         const channel = await client.channels.fetch(channelId);
         if (!channel || !channel.isTextBased()) return res.status(400).json({ success: false, error: 'روم غير صالح' });
-        await channel.send(message);
+        await channel.send({
+            content: message.trim(),
+            allowedMentions: { parse: [] },
+        });
         res.json({ success: true });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });

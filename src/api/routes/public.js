@@ -42,6 +42,55 @@ const activePurchases = new Set();
 // نظام المزاد النشط (في الذاكرة)
 const activeAuctions = new Map(); // auctionId → auction object
 
+function getCreditCapacity(userId) {
+    const user = db.getUserData(userId);
+    const wallet = Number.isSafeInteger(user.balance) ? user.balance : 0;
+    const bank = Number.isSafeInteger(user.bank) ? user.bank : 0;
+    const bankCap = Math.max(db.LIMITS.MAX_BANK, Number.isSafeInteger(user.bankCap) ? user.bankCap : 0);
+    return Math.max(0, db.LIMITS.MAX_WALLET - wallet) + Math.max(0, bankCap - bank);
+}
+
+function creditWalletThenBank(userId, amount) {
+    if (getCreditCapacity(userId) < amount) return false;
+
+    const walletCredit = db.addMoney(userId, amount);
+    const remaining = amount - walletCredit;
+    const bankCredit = remaining > 0 ? db.addMoneyToBank(userId, remaining) : 0;
+    return walletCredit + bankCredit === amount;
+}
+
+function returnAuctionItem(userId, itemId) {
+    const user = db.getUserData(userId);
+    const inventory = Array.isArray(user.inventory) ? [...user.inventory] : [];
+    inventory.push({ itemId, quantity: 1, purchasedAt: Date.now(), expiresAt: null });
+    db.updateFields(userId, { inventory });
+}
+
+function settleAuction(auctionId) {
+    const auction = activeAuctions.get(auctionId);
+    if (!auction) return true;
+
+    if (!auction.highestBidderId) {
+        returnAuctionItem(auction.sellerId, auction.itemId);
+    } else if (getCreditCapacity(auction.sellerId) >= auction.currentPrice) {
+        if (!creditWalletThenBank(auction.sellerId, auction.currentPrice)) return false;
+        returnAuctionItem(auction.highestBidderId, auction.itemId);
+        db.addTransaction(auction.sellerId, 'auction_sold', auction.currentPrice, `Sold: ${auction.itemName}`);
+        db.addTransaction(auction.highestBidderId, 'auction_won', auction.currentPrice, `Won: ${auction.itemName}`);
+    } else if (creditWalletThenBank(auction.highestBidderId, auction.currentPrice)) {
+        returnAuctionItem(auction.sellerId, auction.itemId);
+        db.addTransaction(auction.highestBidderId, 'auction_refunded', auction.currentPrice, `Seller could not receive: ${auction.itemName}`);
+        appLogger.warn(`[Auction] Refunded ${auction.currentPrice} to ${auction.highestBidderId}; seller wallet and bank are full.`);
+    } else {
+        appLogger.warn(`[Auction] Settlement delayed for ${auctionId}; neither seller nor bidder can receive the escrow.`);
+        return false;
+    }
+
+    activeAuctions.delete(auctionId);
+    appLogger.info(`[Auction] انتهى المزاد ${auctionId} | الفائز: ${auction.highestBidderName || 'لا أحد'}`);
+    return true;
+}
+
 // المتجر — عرض الأصناف
 router.get('/store', (req, res) => {
     const items = Object.entries(config.shopItems || {}).map(([id, item]) => ({
@@ -208,8 +257,8 @@ router.get('/auction', verifyToken, (req, res) => {
     const now = Date.now();
 
     // حذف المزادات المنتهية
-    for (const [id, a] of activeAuctions.entries()) {
-        if (a.endsAt < now) activeAuctions.delete(id);
+    for (const [id, auction] of activeAuctions.entries()) {
+        if (auction.endsAt <= now) settleAuction(id);
     }
 
     const auctions = Array.from(activeAuctions.values()).map(a => ({
@@ -260,8 +309,8 @@ router.post('/auction/create', verifyToken, (req, res) => {
     }
 
     const price = Number(startingPrice);
-    if (isNaN(price) || price < 100) {
-        return res.status(400).json({ success: false, error: 'السعر الابتدائي يجب أن يكون 100 💰 على الأقل' });
+    if (!Number.isSafeInteger(price) || price < 100 || price > db.LIMITS.MAX_WALLET) {
+        return res.status(400).json({ success: false, error: `السعر الابتدائي يجب أن يكون بين 100 و${db.LIMITS.MAX_WALLET.toLocaleString()} 💰` });
     }
 
     const duration = Math.min(Math.max(Number(durationMinutes) || 60, 5), 1440);
@@ -294,29 +343,7 @@ router.post('/auction/create', verifyToken, (req, res) => {
 
     // جدولة إنهاء المزاد تلقائياً
     setTimeout(() => {
-        const a = activeAuctions.get(auctionId);
-        if (!a) return;
-
-        if (a.highestBidderId) {
-            // أعطِ الغرض للفائز
-            const winnerData = db.getUserData(a.highestBidderId);
-            const winnerInv = Array.isArray(winnerData.inventory) ? [...winnerData.inventory] : [];
-            winnerInv.push({ itemId: a.itemId, quantity: 1, purchasedAt: Date.now(), expiresAt: null });
-            db.updateFields(a.highestBidderId, { inventory: winnerInv });
-            // أعطِ المال للبائع
-            db.addMoney(a.sellerId, a.currentPrice);
-            db.addTransaction(a.sellerId, 'auction_sold', a.currentPrice, `Sold: ${a.itemName}`);
-            db.addTransaction(a.highestBidderId, 'auction_won', a.currentPrice, `Won: ${a.itemName}`);
-        } else {
-            // أعد الغرض للبائع إذا لم يُزايد أحد
-            const sellerData = db.getUserData(a.sellerId);
-            const sellerInv = Array.isArray(sellerData.inventory) ? [...sellerData.inventory] : [];
-            sellerInv.push({ itemId: a.itemId, quantity: 1, purchasedAt: Date.now(), expiresAt: null });
-            db.updateFields(a.sellerId, { inventory: sellerInv });
-        }
-
-        activeAuctions.delete(auctionId);
-        appLogger.info(`[Auction] انتهى المزاد ${auctionId} | الفائز: ${a.highestBidderName || 'لا أحد'}`);
+        settleAuction(auctionId);
     }, duration * 60 * 1000);
 
     res.json({
@@ -336,8 +363,8 @@ router.post('/auction/bid', verifyToken, (req, res) => {
         return res.status(404).json({ success: false, error: '❌ المزاد غير موجود أو انتهى!' });
     }
 
-    if (auction.endsAt < Date.now()) {
-        activeAuctions.delete(auctionId);
+    if (auction.endsAt <= Date.now()) {
+        settleAuction(auctionId);
         return res.status(400).json({ success: false, error: '⌛ انتهى وقت المزاد!' });
     }
 
@@ -346,7 +373,7 @@ router.post('/auction/bid', verifyToken, (req, res) => {
     }
 
     const bidAmount = Number(amount);
-    if (isNaN(bidAmount) || bidAmount <= auction.currentPrice) {
+    if (!Number.isSafeInteger(bidAmount) || bidAmount <= auction.currentPrice) {
         return res.status(400).json({
             success: false,
             error: `❌ المزايدة يجب أن تكون أكثر من ${auction.currentPrice.toLocaleString()} 💰`
@@ -354,24 +381,34 @@ router.post('/auction/bid', verifyToken, (req, res) => {
     }
 
     const userData = db.getUserData(userId);
-    if ((userData.balance || 0) < bidAmount) {
+    const sameBidder = auction.highestBidderId === userId;
+    const amountToDebit = sameBidder ? bidAmount - auction.currentPrice : bidAmount;
+    if ((userData.balance || 0) < amountToDebit) {
         return res.status(400).json({
             success: false,
-            error: `❌ رصيدك لا يكفي! لديك ${(userData.balance || 0).toLocaleString()} 💰`
+            error: `❌ رصيدك لا يكفي للمزايدة! لديك ${(userData.balance || 0).toLocaleString()} 💰`
         });
     }
 
-    // إعادة رصيد المزايد السابق إذا كان شخصاً مختلفاً
-    if (auction.highestBidderId && auction.highestBidderId !== userId) {
-        db.addMoney(auction.highestBidderId, auction.currentPrice);
-        db.addTransaction(auction.highestBidderId, 'auction_outbid', auction.currentPrice, `Outbid on: ${auction.itemName}`);
-    } else if (auction.highestBidderId === userId) {
-        // نفس المزايد يرفع مزايدته — استرجاع المزايدة القديمة أولاً
-        db.addMoney(userId, auction.currentPrice);
+    if (auction.highestBidderId && !sameBidder
+        && getCreditCapacity(auction.highestBidderId) < auction.currentPrice) {
+        return res.status(409).json({
+            success: false,
+            error: '❌ تعذرت إعادة مبلغ المزايدة السابقة؛ على المزايد إخلاء مساحة في المحفظة أو البنك أولاً.'
+        });
     }
 
-    // خصم الرصيد الجديد
-    db.removeMoney(userId, bidAmount);
+    if (!db.removeMoney(userId, amountToDebit)) {
+        return res.status(400).json({ success: false, error: '❌ فشل خصم مبلغ المزايدة، تأكد من رصيدك.' });
+    }
+
+    if (auction.highestBidderId && !sameBidder) {
+        if (!creditWalletThenBank(auction.highestBidderId, auction.currentPrice)) {
+            db.addMoney(userId, amountToDebit);
+            return res.status(409).json({ success: false, error: '❌ تعذرت إعادة مبلغ المزايدة السابقة؛ لم يتم تسجيل مزايدتك.' });
+        }
+        db.addTransaction(auction.highestBidderId, 'auction_outbid', auction.currentPrice, `Outbid on: ${auction.itemName}`);
+    }
 
     auction.currentPrice = bidAmount;
     auction.highestBidderId = userId;
@@ -404,15 +441,14 @@ router.delete('/auction/:id', verifyToken, (req, res) => {
 
     // إعادة الرصيد للمزايد الأخير إن وجد
     if (auction.highestBidderId) {
-        db.addMoney(auction.highestBidderId, auction.currentPrice);
+        if (!creditWalletThenBank(auction.highestBidderId, auction.currentPrice)) {
+            return res.status(409).json({ success: false, error: 'تعذرت إعادة مبلغ المزايدة؛ أخلِ مساحة في محفظتك أو بنكك ثم حاول مجدداً.' });
+        }
         db.addTransaction(auction.highestBidderId, 'auction_cancelled', auction.currentPrice, `Auction cancelled: ${auction.itemName}`);
     }
 
     // إعادة الغرض للبائع
-    const sellerData = db.getUserData(userId);
-    const sellerInv = Array.isArray(sellerData.inventory) ? [...sellerData.inventory] : [];
-    sellerInv.push({ itemId: auction.itemId, quantity: 1, purchasedAt: Date.now(), expiresAt: null });
-    db.updateFields(userId, { inventory: sellerInv });
+    returnAuctionItem(userId, auction.itemId);
 
     activeAuctions.delete(id);
     res.json({ success: true, message: `✅ تم إلغاء المزاد وإعادة ${auction.itemEmoji} ${auction.itemName} لحقيبتك` });

@@ -5,6 +5,7 @@ const config = require('../../config');
 const { isOwner } = require('../../utils/permissions');
 const dailyChallenges = require('../../utils/daily-challenges');
 const { resolveSetupAction } = require('../../utils/command-routing');
+const { createPresentedMessage } = require('../../utils/command-presentation');
 
 let analytics = null;
 try { analytics = require('../../utils/analytics'); } catch { }
@@ -73,6 +74,13 @@ async function _canExecuteCommand(message, command) {
     return true;
 }
 
+async function _runCommand(message, command, execute) {
+    const presentedMessage = createPresentedMessage(message, command.name);
+    if (!await _canExecuteCommand(presentedMessage, command)) return false;
+    await execute(presentedMessage);
+    return true;
+}
+
 module.exports = async function commandsMiddleware(message) {
     const content = message.content.trim();
     const lowMsg = content.toLowerCase().trim();
@@ -82,8 +90,7 @@ module.exports = async function commandsMiddleware(message) {
     if (NUKE_CLAN_TRIGGERS.some(t => lowMsg === t || lowMsg.startsWith(t + ' '))) {
         try {
             const nukeClanCmd = require('../../commands/social/nuke-clans');
-            if (!await _canExecuteCommand(message, nukeClanCmd)) return false;
-            await nukeClanCmd.execute(message);
+            await _runCommand(message, nukeClanCmd, presented => nukeClanCmd.execute(presented));
         } catch (e) { appLogger.error('[NukeClans]', e.message); }
         return false;
     }
@@ -92,13 +99,11 @@ module.exports = async function commandsMiddleware(message) {
     if (CLAN_TRIGGERS.some(t => lowMsg === t || lowMsg.startsWith(t + ' '))) {
         try {
             const clansCmd = require('../../commands/social/clans');
-            if (!await _canExecuteCommand(message, clansCmd)) return false;
             const clanArgs = content.trim().split(/ +/).slice(1);
-            if (lowMsg.startsWith('تفعيل كلان') || lowMsg.startsWith('تفعيل-كلان')) {
-                await clansCmd.execute(message, ['setup']);
-            } else {
-                await clansCmd.execute(message, clanArgs);
-            }
+            await _runCommand(message, clansCmd, presented => clansCmd.execute(
+                presented,
+                lowMsg.startsWith('تفعيل كلان') || lowMsg.startsWith('تفعيل-كلان') ? ['setup'] : clanArgs
+            ));
         } catch (e) { appLogger.error('[Clans]', e.message); }
         return false;
     }
@@ -108,8 +113,7 @@ module.exports = async function commandsMiddleware(message) {
     if (setupAction === 'reset-server') {
         try {
             const serverSetup = require('../../commands/moderation/server-setup');
-            if (!await _canExecuteCommand(message, serverSetup)) return false;
-            await serverSetup.execute(message, [], { isReset: true });
+            await _runCommand(message, serverSetup, presented => serverSetup.execute(presented, [], { isReset: true }));
         } catch (e) { appLogger.error('[ResetServer]', e.message); }
         return false;
     }
@@ -117,8 +121,7 @@ module.exports = async function commandsMiddleware(message) {
     if (setupAction === 'server') {
         try {
             const serverSetup = require('../../commands/moderation/server-setup');
-            if (!await _canExecuteCommand(message, serverSetup)) return false;
-            await serverSetup.execute(message, []);
+            await _runCommand(message, serverSetup, presented => serverSetup.execute(presented, []));
         } catch (e) { appLogger.error('[ServerSetup]', e.message); }
         return false;
     }
@@ -126,8 +129,7 @@ module.exports = async function commandsMiddleware(message) {
     if (setupAction === 'roles') {
         try {
             const setupCmd = require('../../commands/moderation/setup');
-            if (!await _canExecuteCommand(message, setupCmd)) return false;
-            await setupCmd.execute(message, []);
+            await _runCommand(message, setupCmd, presented => setupCmd.execute(presented, []));
         } catch (e) { appLogger.error('[Setup]', e.message); }
         return false;
     }
@@ -136,9 +138,8 @@ module.exports = async function commandsMiddleware(message) {
     if (ROOM_COMMANDS.some(cmd => lowMsg === cmd || lowMsg.startsWith(cmd + ' '))) {
         try {
             const roomCreator = require('../../commands/moderation/room-creator');
-            if (!await _canExecuteCommand(message, roomCreator)) return false;
             const roomArgs = content.split(/ +/).slice(lowMsg.startsWith('غرفة جديدة') ? 2 : 1);
-            await roomCreator.execute(message, roomArgs);
+            await _runCommand(message, roomCreator, presented => roomCreator.execute(presented, roomArgs));
         } catch (e) { appLogger.error('[RoomCreator]', e.message); }
         return false;
     }
@@ -147,9 +148,8 @@ module.exports = async function commandsMiddleware(message) {
     if (POLL_PREFIXES.some(p => lowMsg.startsWith(p))) {
         try {
             const pollCmd = require('../../commands/social/poll');
-            if (!await _canExecuteCommand(message, pollCmd)) return false;
             const pollArgs = content.split(/ +/).slice(1);
-            await pollCmd.execute(message, pollArgs);
+            await _runCommand(message, pollCmd, presented => pollCmd.execute(presented, pollArgs));
         } catch (e) { appLogger.error('[Poll]', e.message); }
         return false;
     }
@@ -161,9 +161,8 @@ module.exports = async function commandsMiddleware(message) {
         } else if (message.mentions.users.size > 0) {
             try {
                 const repCmd = require('../../commands/social/reputation');
-                if (!await _canExecuteCommand(message, repCmd)) return false;
                 const repArgs = content.split(/ +/).slice(1);
-                await repCmd.execute(message, repArgs);
+                await _runCommand(message, repCmd, presented => repCmd.execute(presented, repArgs));
             } catch (e) { appLogger.error('[Reputation]', e.message); }
             return false;
         }
@@ -173,8 +172,7 @@ module.exports = async function commandsMiddleware(message) {
     if (lowMsg === 'تحديات' || lowMsg === 'تحدياتي' || lowMsg === 'challenges') {
         try {
             const challengesCmd = require('../../commands/main/challenges');
-            if (!await _canExecuteCommand(message, challengesCmd)) return false;
-            await challengesCmd.execute(message, []);
+            await _runCommand(message, challengesCmd, presented => challengesCmd.execute(presented, []));
         } catch (e) { appLogger.error('[Challenges]', e.message); }
         return false;
     }
@@ -183,9 +181,8 @@ module.exports = async function commandsMiddleware(message) {
     if (lowMsg.startsWith('قول ') || lowMsg.startsWith('قل ')) {
         const sayCmd = message.client.commands.get('say');
         if (sayCmd) {
-            if (!await _canExecuteCommand(message, sayCmd)) return false;
             const sayArgs = content.trim().split(/ +/).slice(1);
-            await sayCmd.execute(message, sayArgs);
+            await _runCommand(message, sayCmd, presented => sayCmd.execute(presented, sayArgs));
             return false;
         }
     }
@@ -220,8 +217,7 @@ module.exports = async function commandsMiddleware(message) {
                 musicHandled = true;
             }
             if (musicHandled) {
-                if (!await _canExecuteCommand(message, musicCmd)) return false;
-                await musicCmd.execute(message, musicArgs);
+                await _runCommand(message, musicCmd, presented => musicCmd.execute(presented, musicArgs));
                 return false;
             }
         }
@@ -237,24 +233,24 @@ module.exports = async function commandsMiddleware(message) {
     if (isCommand) {
         const command = _lookupCommand(commandName, message.client);
         if (command) {
-            if (!await _canExecuteCommand(message, command)) return false;
-
-            try {
-                const startTime = Date.now();
-                await command.execute(message, args);
-                
+            await _runCommand(message, command, async presented => {
                 try {
-                    analytics?.trackCommand(commandName, message.author.id, message.guild?.id);
-                    const responseMs = Date.now() - startTime;
-                    analytics?.trackResponseTime(responseMs);
-                } catch {}
+                    const startTime = Date.now();
+                    await command.execute(presented, args);
 
-                await dailyChallenges.updateProgress(message.author.id, 'messages', 1, message).catch(() => { });
-            } catch (error) {
-                appLogger.error(`[Command:${commandName}]`, error);
-                analytics?.trackError(error, commandName);
-                message.reply(`صار خلل وإني أنفذ الأمر: ${error.message || 'خطأ غير متوقع'}`).catch(() => { });
-            }
+                    try {
+                        analytics?.trackCommand(commandName, message.author.id, message.guild?.id);
+                        const responseMs = Date.now() - startTime;
+                        analytics?.trackResponseTime(responseMs);
+                    } catch {}
+
+                    await dailyChallenges.updateProgress(message.author.id, 'messages', 1, message).catch(() => { });
+                } catch (error) {
+                    appLogger.error(`[Command:${commandName}]`, error);
+                    analytics?.trackError(error, commandName);
+                    await presented.reply('صار خلل غير متوقع وإني أنفّذ الأمر. جرّبه مرة ثانية، وإذا تكرر خبر الإدارة.').catch(() => { });
+                }
+            });
             return false; // Handled as command, don't pass to AI/XP etc if not needed? Wait, XP shouldn't be blocked.
             // Actually, in the old file, `if (isCommand) { ... return; }`. So yes, command stops the chain.
         }

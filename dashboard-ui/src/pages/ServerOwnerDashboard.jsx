@@ -1065,16 +1065,16 @@ export default function ServerOwnerDashboard() {
   }, [loadInfo])
 
   const titles = {
-    overview:   '📊 نظرة عامة',
-    colors:     '🎨 نظام الألوان',
-    logs:       '📋 قناة السجلات',
-    welcome:    '👋 إعدادات الترحيب',
-    protection: '🛡️ الحماية',
-    'iraqi-responses': '💬 الردود العراقية',
-    'automatic-responses': '🤖 الردود التلقائية',
-    'auto-role': '🎟️ الرتبة التلقائية',
-    roles:      '🏷️ الأدوار',
-    leaderboard:'🏆 المتصدرون',
+    overview:   'نظرة عامة',
+    colors:     'نظام الألوان',
+    logs:       'قناة السجلات',
+    welcome:    'إعدادات الترحيب',
+    protection: 'الحماية',
+    'iraqi-responses': 'الردود العراقية',
+    'automatic-responses': 'الردود التلقائية',
+    'auto-role': 'الرتبة التلقائية',
+    roles:      'الأدوار',
+    leaderboard:'المتصدرون',
   }
 
   const sections = {
@@ -1094,15 +1094,16 @@ export default function ServerOwnerDashboard() {
     <div className="page-layout">
       <Sidebar activeSection={section} onSection={setSection} role="server_owner" user={user} onLogout={logout} selectedGuild={selectedGuild} />
       <main className="main-content">
-        <div className="page-header">
-          <div>
+        <div className="page-header dashboard-page-header">
+          <div className="dashboard-heading">
+            <div className="dashboard-eyebrow"><span className="dashboard-live-mark" aria-hidden="true" /> SERVER OPERATIONS</div>
             <h1 className="page-title">{titles[section] || 'السيرفر'}</h1>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+            <div className="dashboard-context">
               {selectedGuild?.icon && <img src={selectedGuild.icon} alt="" style={{ width: 16, height: 16, borderRadius: '50%', marginLeft: 6, verticalAlign: 'middle' }} />}
               🌐 {selectedGuild?.name || guildId}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="dashboard-toolbar">
             <RefreshButton busy={refreshing} lastUpdated={lastUpdated} onClick={() => loadInfo()} />
             <span className={`page-badge ${user?.role === 'bot_owner' ? 'gold' : 'cyan'}`}>
               {user?.role === 'bot_owner' ? '👑 مالك البوت · إدارة السيرفر' : '🔑 مالك السيرفر'}

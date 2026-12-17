@@ -8,16 +8,16 @@ const config = require('../config');
 
 // ألوان موحدة
 const COLORS = {
-    SUCCESS: '#00FF00',
-    ERROR: '#FF0000',
-    WARNING: '#FFA500',
-    INFO: '#3498DB',
-    PRIMARY: '#9B59B6',
-    ECONOMY: '#FFD700',
-    GAME: '#FF6B9D',
-    LEVEL: '#00CED1',
-    ADMIN: '#E74C3C',
-    PREMIUM: '#F39C12'
+    SUCCESS: '#4DBA8A',
+    ERROR: '#D96E7B',
+    WARNING: '#D7AA57',
+    INFO: '#5E9BA4',
+    PRIMARY: '#748DE1',
+    ECONOMY: '#D6B05F',
+    GAME: '#B982C5',
+    LEVEL: '#55B7B8',
+    ADMIN: '#CC7480',
+    PREMIUM: '#D9AB64'
 };
 
 // أيقونات موحدة
@@ -47,6 +47,26 @@ const ICONS = {
 };
 
 class PremiumEmbedBuilder {
+    static createBase(color, title) {
+        return new EmbedBuilder()
+            .setColor(color)
+            .setTitle(title)
+            .setTimestamp();
+    }
+
+    static finish(embed) {
+        const footer = embed.data.footer;
+        const brand = 'RADAR · BOT';
+        const footerText = footer?.text
+            ? `${footer.text} · ${brand}`.slice(0, 2048)
+            : brand;
+        embed.setFooter({
+            text: footerText,
+            ...(footer?.icon_url ? { iconURL: footer.icon_url } : {}),
+        });
+        return embed;
+    }
+
     /**
      * تحويل الحالة إلى إيموجي ونص
      */
@@ -57,25 +77,19 @@ class PremiumEmbedBuilder {
      * إنشاء Embed نجاح
      */
     static success(title, description, fields = []) {
-        const embed = new EmbedBuilder()
-            .setColor(COLORS.SUCCESS)
-            .setTitle(`${ICONS.SUCCESS} ${title}`)
-            .setTimestamp();
+        const embed = this.createBase(COLORS.SUCCESS, `${ICONS.SUCCESS} ${title}`);
 
         if (description) embed.setDescription(description);
         if (fields.length > 0) embed.addFields(fields);
 
-        return embed;
+        return this.finish(embed);
     }
 
     /**
      * إنشاء Embed خطأ
      */
     static error(title, description, solution = null) {
-        const embed = new EmbedBuilder()
-            .setColor(COLORS.ERROR)
-            .setTitle(`${ICONS.ERROR} ${title}`)
-            .setTimestamp();
+        const embed = this.createBase(COLORS.ERROR, `${ICONS.ERROR} ${title}`);
 
         if (description) embed.setDescription(description);
 
@@ -86,83 +100,68 @@ class PremiumEmbedBuilder {
             });
         }
 
-        return embed;
+        return this.finish(embed);
     }
 
     /**
      * إنشاء Embed تحذير
      */
     static warning(title, description, fields = []) {
-        const embed = new EmbedBuilder()
-            .setColor(COLORS.WARNING)
-            .setTitle(`${ICONS.WARNING} ${title}`)
-            .setTimestamp();
+        const embed = this.createBase(COLORS.WARNING, `${ICONS.WARNING} ${title}`);
 
         if (description) embed.setDescription(description);
         if (fields.length > 0) embed.addFields(fields);
 
-        return embed;
+        return this.finish(embed);
     }
 
     /**
      * إنشاء Embed معلومات
      */
     static info(title, description, fields = []) {
-        const embed = new EmbedBuilder()
-            .setColor(COLORS.INFO)
-            .setTitle(`${ICONS.INFO} ${title}`)
-            .setTimestamp();
+        const embed = this.createBase(COLORS.INFO, `${ICONS.INFO} ${title}`);
 
         if (description) embed.setDescription(description);
         if (fields.length > 0) embed.addFields(fields);
 
-        return embed;
+        return this.finish(embed);
     }
 
     /**
      * Embed الاقتصاد
      */
     static economy(title, description, fields = [], userData = null) {
-        const embed = new EmbedBuilder()
-            .setColor(COLORS.ECONOMY)
-            .setTitle(`${ICONS.MONEY} ${title}`)
-            .setTimestamp();
+        const embed = this.createBase(COLORS.ECONOMY, `${ICONS.MONEY} ${title}`);
 
         if (description) embed.setDescription(description);
         if (fields.length > 0) embed.addFields(fields);
 
         if (userData) {
             embed.setFooter({
-                text: `رصيدك: ${userData.balance.toLocaleString()} ${config.currency} | البنك: ${userData.bank.toLocaleString()}`
+                text: `رصيدك: ${(userData.balance || 0).toLocaleString()} ${config.currency} | البنك: ${(userData.bank || 0).toLocaleString()}`
             });
         }
 
-        return embed;
+        return this.finish(embed);
     }
 
     /**
      * Embed اللعبة
      */
     static game(title, description, fields = []) {
-        const embed = new EmbedBuilder()
-            .setColor(COLORS.GAME)
-            .setTitle(`${ICONS.GAME} ${title}`)
-            .setTimestamp();
+        const embed = this.createBase(COLORS.GAME, `${ICONS.GAME} ${title}`);
 
         if (description) embed.setDescription(description);
         if (fields.length > 0) embed.addFields(fields);
 
-        return embed;
+        return this.finish(embed);
     }
 
     /**
      * Embed المستوى
      */
     static level(title, description, fields = [], levelInfo = null) {
-        const embed = new EmbedBuilder()
-            .setColor(COLORS.LEVEL)
-            .setTitle(`${ICONS.LEVEL} ${title}`)
-            .setTimestamp();
+        const embed = this.createBase(COLORS.LEVEL, `${ICONS.LEVEL} ${title}`);
 
         if (description) embed.setDescription(description);
         if (fields.length > 0) embed.addFields(fields);
@@ -175,17 +174,14 @@ class PremiumEmbedBuilder {
             });
         }
 
-        return embed;
+        return this.finish(embed);
     }
 
     /**
      * Embed إداري
      */
     static admin(title, description, fields = [], moderator = null) {
-        const embed = new EmbedBuilder()
-            .setColor(COLORS.ADMIN)
-            .setTitle(`${ICONS.SHIELD} ${title}`)
-            .setTimestamp();
+        const embed = this.createBase(COLORS.ADMIN, `${ICONS.SHIELD} ${title}`);
 
         if (description) embed.setDescription(description);
         if (fields.length > 0) embed.addFields(fields);
@@ -197,7 +193,7 @@ class PremiumEmbedBuilder {
             });
         }
 
-        return embed;
+        return this.finish(embed);
     }
 
     /**
@@ -211,15 +207,12 @@ class PremiumEmbedBuilder {
      * Embed بريميوم
      */
     static premium(title, description, fields = []) {
-        const embed = new EmbedBuilder()
-            .setColor(COLORS.PREMIUM)
-            .setTitle(`${ICONS.CROWN} ${title}`)
-            .setDescription(`✨ **ميزة بريميوم** ✨\n\n${description}`)
-            .setTimestamp();
+        const embed = this.createBase(COLORS.PREMIUM, `${ICONS.CROWN} ${title}`);
+        if (description) embed.setDescription(`✨ **ميزة بريميوم** ✨\n\n${description}`);
 
         if (fields.length > 0) embed.addFields(fields);
 
-        return embed;
+        return this.finish(embed);
     }
 
     /**
@@ -305,17 +298,16 @@ class PremiumEmbedBuilder {
         if (options.timestamp !== false) embed.setTimestamp();
         if (options.url) embed.setURL(options.url);
 
-        return embed;
+        return this.finish(embed);
     }
 
     /**
      * Embed loading/انتظار
      */
     static loading(message = 'جاري التحميل...') {
-        return new EmbedBuilder()
-            .setColor(COLORS.INFO)
-            .setDescription(`${ICONS.LOADING} **${message}**`)
-            .setTimestamp();
+        return this.finish(
+            this.createBase(COLORS.INFO, `${ICONS.LOADING} ${message}`)
+        );
     }
 }
 

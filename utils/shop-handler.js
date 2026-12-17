@@ -2,6 +2,15 @@ const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('
 const db = require('../utils/database');
 const config = require('../config');
 
+function getInventoryItems(inventory) {
+    if (Array.isArray(inventory)) return [...inventory];
+    if (!inventory || typeof inventory !== 'object') return [];
+    return Object.entries(inventory).map(([itemId, item]) => ({
+        ...item,
+        itemId: item.itemId || item.id || itemId,
+    }));
+}
+
 // معالج أزرار المتجر
 async function handleShopButton(interaction) {
     const itemId = interaction.customId.replace('buy_', '');
@@ -26,21 +35,20 @@ async function handleShopButton(interaction) {
         return showColorSelection(interaction);
     }
 
-    // شراء عادي
-    userData.balance -= item.price;
-
-    // إضافة للمخزون
-    if (!userData.inventory) userData.inventory = [];
+    if (!db.removeMoney(interaction.user.id, item.price)) {
+        return interaction.reply({ content: '❌ ما كدرنا نخصم قيمة الغرض؛ تأكد من رصيدك وحاول مرة ثانية.', ephemeral: true });
+    }
 
     const expiresAt = Date.now() + (item.duration * 24 * 60 * 60 * 1000);
-    userData.inventory.push({
-        id: itemId,
+    const inventory = getInventoryItems(userData.inventory);
+    inventory.push({
+        itemId,
         name: item.name,
         purchasedAt: Date.now(),
         expiresAt: expiresAt
     });
 
-    db.updateUserData(interaction.user.id, userData);
+    db.updateFields(interaction.user.id, { inventory });
     db.addTransaction(interaction.user.id, 'purchase', -item.price, `Bought ${item.name}`);
 
     const levels = require('../utils/levels');
@@ -48,6 +56,7 @@ async function handleShopButton(interaction) {
 
     const achievements = require('../utils/achievements');
     achievements.checkAchievements(interaction.user.id, null);
+    const remainingBalance = db.getUserData(interaction.user.id).balance;
 
     const embed = new EmbedBuilder()
         .setColor('#00FF00')
@@ -55,7 +64,7 @@ async function handleShopButton(interaction) {
         .setDescription(`اشتريت **${item.emoji} ${item.name}** بنجاح!`)
         .addFields(
             { name: 'المدة', value: `${item.duration} يوم`, inline: true },
-            { name: 'رصيدك المتبقي', value: `${userData.balance.toLocaleString()} ${config.currency}`, inline: true }
+            { name: 'رصيدك المتبقي', value: `${remainingBalance.toLocaleString()} ${config.currency}`, inline: true }
         )
         .setFooter({ text: 'استخدم !profile لرؤية مشترياتك' })
         .setTimestamp();
@@ -170,11 +179,15 @@ async function handleColorButton(interaction) {
         });
     }
 
-    // شراء اللون
-    userData.balance -= item.price;
-    userData.profileColor = color.hex;
+    if (!db.removeMoney(interaction.user.id, item.price)) {
+        return interaction.update({
+            content: '❌ ما كدرنا نخصم قيمة اللون؛ تأكد من رصيدك وحاول مرة ثانية.',
+            embeds: [],
+            components: []
+        });
+    }
 
-    db.updateUserData(interaction.user.id, userData);
+    db.updateFields(interaction.user.id, { profileColor: color.hex });
     db.addTransaction(interaction.user.id, 'purchase', -item.price, `Bought ${color.name} Profile Color`);
 
     const levels = require('../utils/levels');
@@ -182,13 +195,14 @@ async function handleColorButton(interaction) {
 
     const achievements = require('../utils/achievements');
     achievements.checkAchievements(interaction.user.id, null);
+    const remainingBalance = db.getUserData(interaction.user.id).balance;
 
     const embed = new EmbedBuilder()
         .setColor(color.hex)
         .setTitle('✅ تم تطبيق اللون!')
         .setDescription(`لون بروفايلك الآن: **${color.emoji} ${color.name}**`)
         .addFields(
-            { name: 'رصيدك المتبقي', value: `${userData.balance.toLocaleString()} ${config.currency}` }
+            { name: 'رصيدك المتبقي', value: `${remainingBalance.toLocaleString()} ${config.currency}` }
         )
         .setFooter({ text: 'شاهد !profile لرؤية التغيير' })
         .setTimestamp();

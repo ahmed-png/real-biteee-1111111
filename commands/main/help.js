@@ -11,7 +11,7 @@ module.exports = {
 
     async execute(message) {
         const isOwner = (message.author?.id || message.user?.id) === config.ownerId;
-        const embed = buildMainEmbed(message.client?.user || message.user);
+        const embed = styleHelpEmbed(buildMainEmbed(message.client?.user || message.user), message.client?.user || message.user);
         const row = buildSelectMenu(false, isOwner);
         await message.reply({ embeds: [embed], components: [row] });
     },
@@ -36,22 +36,41 @@ module.exports = {
                 embed = getOwnerEmbed();
                 break;
             case 'help_back':
-                embed = buildMainEmbed(interaction.client.user);
+                embed = styleHelpEmbed(buildMainEmbed(interaction.client.user), interaction.client.user);
                 return interaction.update({ embeds: [embed], components: [buildSelectMenu(false, isOwner)] });
             default:
                 return;
         }
 
+        styleHelpEmbed(embed, interaction.client.user);
         const backRow = buildSelectMenu(true, isOwner);
         await interaction.update({ embeds: [embed], components: [backRow] });
     }
 };
 
+function styleHelpEmbed(embed, botUser) {
+    const avatarURL = botUser?.displayAvatarURL?.();
+    if (!embed.data.author) {
+        embed.setAuthor({
+            name: `${botUser?.username || 'البوت'} · دليل الأوامر`,
+            ...(avatarURL ? { iconURL: avatarURL } : {}),
+        });
+    }
+
+    const footer = embed.data.footer?.text;
+    embed.setFooter({
+        text: [footer, 'RADAR · دليل الأوامر'].filter(Boolean).join(' · ').slice(0, 2048),
+        ...(avatarURL ? { iconURL: avatarURL } : {}),
+    });
+    if (!embed.data.timestamp) embed.setTimestamp();
+    return embed;
+}
+
 // بناء الـ Embed الرئيسي
 
 function buildMainEmbed(botUser) {
     return new EmbedBuilder()
-        .setColor('#9B59B6')
+        .setColor('#6399A2')
         .setTitle(`🤖 ${botUser?.username || 'البوت'} — دليل الأوامر الشامل`)
         .setThumbnail(botUser?.displayAvatarURL({ size: 256 }))
         .setDescription([
@@ -82,7 +101,7 @@ function buildMainEmbed(botUser) {
 
 function buildSelectMenu(withBack = false, isOwner = false) {
     const options = [];
-    if (withBack) options.push({ label: '🏠 الرئيسية', value: 'help_back', emoji: '🏠' });
+    if (withBack) options.push({ label: 'الرئيسية', value: 'help_back', emoji: '🏠' });
 
     options.push(
         { label: 'الاقتصاد الأساسي',  value: 'help_economy',          description: 'رصيد، يومي، عمل، سرقة...', emoji: '💰' },
@@ -96,13 +115,13 @@ function buildSelectMenu(withBack = false, isOwner = false) {
 
     // قسم المالك — يظهر فقط للمالك
     if (isOwner) {
-        options.push({ label: '👑 أوامر المالك الحصرية', value: 'help_owner', description: 'أوامر خاصة بمالك البوت', emoji: '👑' });
+        options.push({ label: 'أوامر المالك الحصرية', value: 'help_owner', description: 'أوامر خاصة بمالك البوت', emoji: '👑' });
     }
 
     return new ActionRowBuilder().addComponents(
         new StringSelectMenuBuilder()
             .setCustomId('help_select_category')
-            .setPlaceholder('اختار القسم اللي تريد تشوفه...')
+            .setPlaceholder('اختار القسم اللي تريد تشوفه')
             .addOptions(options)
     );
 }
@@ -111,7 +130,7 @@ function buildSelectMenu(withBack = false, isOwner = false) {
 
 function getEconomyEmbed() {
     return new EmbedBuilder()
-        .setColor('#FFD700')
+        .setColor('#D6AA58')
         .setTitle('💰 الاقتصاد الأساسي')
         .setDescription('> أوامر فلوسك والبنك والتعاملات.')
         .addFields(
@@ -126,7 +145,7 @@ function getEconomyEmbed() {
 
 function getEconomyAdvancedEmbed() {
     return new EmbedBuilder()
-        .setColor('#27AE60')
+        .setColor('#55B78D')
         .setTitle('📈 الاقتصاد المتقدم')
         .setDescription('> استثمار وشركات وعقارات، لا تصرف فلوسك كلها بمكان واحد.')
         .addFields(
@@ -142,7 +161,7 @@ function getEconomyAdvancedEmbed() {
 
 function getGamesEmbed() {
     return new EmbedBuilder()
-        .setColor('#E74C3C')
+        .setColor('#D66F78')
         .setTitle('🎮 الألعاب')
         .setDescription('> اختار لعبة، وإذا فزت يمكن تطلع بكم فلس.')
         .addFields(
@@ -157,7 +176,7 @@ function getGamesEmbed() {
 
 function getSocialEmbed() {
     return new EmbedBuilder()
-        .setColor('#3498DB')
+        .setColor('#6399A2')
         .setTitle('👥 الاجتماعي')
         .setDescription('> أوامر تسهّل سوالفكم وتفاعلكم بالسيرفر.')
         .addFields(
@@ -171,7 +190,7 @@ function getSocialEmbed() {
 
 function getModerationEmbed() {
     return new EmbedBuilder()
-        .setColor('#95A5A6')
+        .setColor('#8B99A6')
         .setTitle('🛡️ الإدارة والمودريشن')
         .setDescription('> هالأوامر للمشرفين وتحتاج صلاحيات مناسبة.')
         .addFields(
@@ -186,7 +205,7 @@ function getModerationEmbed() {
 
 function getFunEmbed() {
     return new EmbedBuilder()
-        .setColor('#F39C12')
+        .setColor('#B982C5')
         .setTitle('🎉 ترفيه وفن')
         .setDescription('> شوية أوامر تغيّر جو الشات.')
         .addFields(
@@ -201,7 +220,7 @@ function getFunEmbed() {
 
 function getInfoEmbed() {
     return new EmbedBuilder()
-        .setColor('#2ECC71')
+        .setColor('#55B78D')
         .setTitle('ℹ️ معلومات عامة')
         .setDescription('> شوية معلومات عن البوت.')
         .addFields(
@@ -225,7 +244,7 @@ function getInfoEmbed() {
 
 function getOwnerEmbed() {
     return new EmbedBuilder()
-        .setColor('#FFD700')
+        .setColor('#D6AA58')
         .setTitle('👑 أوامر المالك الحصرية')
         .setDescription('> هالأوامر خاصة بمالك البوت.')
         .addFields(

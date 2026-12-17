@@ -41,10 +41,16 @@ module.exports = {
             if (amount > bankBal)
                 return context.reply(`❌ بالبنك بس **${bankBal.toLocaleString()}** ${config.currency}!`);
 
-            const newBank = bankBal - amount;
-            const newBalance = (userData.balance || 0) + amount;
+            if (amount > db.LIMITS.MAX_WALLET - (userData.balance || 0)) {
+                return context.reply('❌ المبلغ يتجاوز سعة المحفظة؛ اسحب مبلغ أقل أو اصرف من رصيدك أولاً.');
+            }
+            if (!db.transferFromBank(userId, amount)) {
+                return context.reply('❌ ما گدرت أنفذ السحب من البنك؛ ما تغير رصيدك.');
+            }
 
-            db.updateFields(userId, { balance: newBalance, bank: newBank });
+            const freshUserData = db.getUserData(userId);
+            const newBalance = freshUserData.balance || 0;
+            const newBank = freshUserData.bank || 0;
             db.addTransaction(userId, 'withdraw', amount, 'سحب من البنك');
 
             const embed = new EmbedBuilder()

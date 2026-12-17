@@ -104,6 +104,6 @@ test('middleware routes تكيف both with and without the prefix', async (t) =>
         };
         assert.equal(await commandsMiddleware(message), false);
         assert.equal(calls.length, 2);
-        assert.match(replies[0], /تغيّرت صورة/);
+        assert.match(replies[0].embeds[0].data.description, /تغيّرت صورة/);
     }
 });

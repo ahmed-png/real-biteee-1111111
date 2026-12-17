@@ -11,6 +11,7 @@ const botSettings = require('../utils/bot-settings');
 const pollCommand = require('../commands/social/poll');
 const serverSetupCommand = require('../commands/moderation/server-setup');
 const { PermissionFlagsBits } = require('discord.js');
+const config = require('../config');
 
 function createMessage(content, { permissions = [] } = {}) {
     const replies = [];
@@ -19,7 +20,11 @@ function createMessage(content, { permissions = [] } = {}) {
         author: { id: 'middleware-test-user' },
         guild: { id: 'middleware-test-guild' },
         member: { permissions: { has: permission => permissions.includes(permission) } },
-        client: { commands: new Map(), aliases: new Map() },
+        client: {
+            user: { username: 'TestBot', displayAvatarURL: () => null },
+            commands: new Map(),
+            aliases: new Map(),
+        },
         mentions: { users: { size: 0 } },
         replies,
         reply: async message => replies.push(message),
@@ -35,7 +40,8 @@ test('special poll aliases honor the bot-owner disabled-command setting', async 
     await commandsMiddleware(message);
 
     assert.equal(executed, false);
-    assert.match(message.replies[0], /الأمر موقف/);
+    assert.match(message.replies[0].embeds[0].data.description, /الأمر موقف/);
+    assert.deepEqual(message.replies[0].allowedMentions, { parse: [] });
 });
 
 test('special server setup aliases enforce the command permission', async t => {
@@ -47,7 +53,7 @@ test('special server setup aliases enforce the command permission', async t => {
     await commandsMiddleware(message);
 
     assert.equal(executed, false);
-    assert.match(message.replies[0], /ما عندك صلاحية/);
+    assert.match(message.replies[0].embeds[0].data.description, /ما عندك صلاحية/);
 });
 
 test('special server setup aliases proceed for members with the required permission', async t => {
@@ -62,4 +68,24 @@ test('special server setup aliases proceed for members with the required permiss
 
     assert.equal(executed, true);
     assert.equal(message.replies.length, 0);
+});
+
+test('legacy command replies are presented as branded embeds without losing components', async t => {
+    t.mock.method(botSettings, 'isCommandDisabled', () => false);
+    const message = createMessage(`${config.prefix}ping`);
+    const components = [{ type: 1, components: [] }];
+    message.client.commands.set('ping', {
+        name: 'ping',
+        async execute(commandMessage) {
+            await commandMessage.reply({ content: '✅ الرد سريع', components });
+        },
+    });
+
+    await commandsMiddleware(message);
+
+    assert.equal(message.replies.length, 1);
+    assert.equal(message.replies[0].embeds[0].data.title, 'تمت العملية');
+    assert.equal(message.replies[0].embeds[0].data.description, '✅ الرد سريع');
+    assert.deepEqual(message.replies[0].components, components);
+    assert.match(message.replies[0].embeds[0].data.footer.text, /TestBot.*ping/);
 });

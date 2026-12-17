@@ -30,20 +30,25 @@ module.exports = {
                 weeklyAmount = Math.floor(weeklyAmount * 1.5);
             }
 
-            db.updateFields(message.author.id, {
-                balance: (userData.balance || 0) + weeklyAmount,
-                lastWeekly: now
-            });
+            const credited = db.addMoney(message.author.id, weeklyAmount);
+            if (credited <= 0) {
+                return message.reply('❌ محفظتك واصلة للسقف؛ اصرف جزء من رصيدك قبل لا تاخذ الراتب.');
+            }
+            db.updateFields(message.author.id, { lastWeekly: now });
 
-            db.addTransaction(message.author.id, 'weekly', weeklyAmount, 'راتب أسبوعي');
+            db.addTransaction(message.author.id, 'weekly', credited, 'راتب أسبوعي');
             levels.addXP(message.author.id, 20, message);
 
+            const newBalance = db.getUserData(message.author.id).balance || 0;
             const embed = new EmbedBuilder()
                 .setColor('#FFD700')
                 .setTitle('💼 راتبك الأسبوعي!')
-                .setDescription(`انضاف **${weeklyAmount.toLocaleString()} ${config.currency}** لمحفظتك!`)
+                .setDescription([
+                    `انضاف **${credited.toLocaleString()} ${config.currency}** لمحفظتك!`,
+                    credited < weeklyAmount ? 'وصلت سقف المحفظة، فاستلمت المتبقي من الراتب بس.' : '',
+                ].filter(Boolean).join('\n'))
                 .addFields(
-                    { name: '💰 رصيدك الحالي', value: `${((userData.balance || 0) + weeklyAmount).toLocaleString()} ${config.currency}` }
+                    { name: '💰 رصيدك الحالي', value: `${newBalance.toLocaleString()} ${config.currency}` }
                 )
                 .setTimestamp();
 

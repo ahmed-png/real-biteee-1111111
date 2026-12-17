@@ -121,7 +121,7 @@ const ACHIEVEMENTS = {
 // فحص الإنجازات
 function checkAchievements(userId, message = null) {
     const userData = db.getUserData(userId);
-    const unlockedAchievements = userData.achievements || [];
+    const unlockedAchievements = [...(userData.achievements || [])];
     const newUnlocks = [];
 
     for (const [id, achievement] of Object.entries(ACHIEVEMENTS)) {
@@ -133,8 +133,10 @@ function checkAchievements(userId, message = null) {
             unlockedAchievements.push(id);
             newUnlocks.push(achievement);
 
-            // إضافة المكافأة
-            userData.balance += achievement.reward;
+            const credited = db.addMoney(userId, achievement.reward);
+            if (credited > 0) {
+                db.addTransaction(userId, 'achievement_reward', credited, `مكافأة إنجاز: ${achievement.name}`);
+            }
 
             // إشعار فتح الإنجاز
             if (message) {
@@ -144,18 +146,22 @@ function checkAchievements(userId, message = null) {
                     .setTitle('🏆 إنجاز جديد!')
                     .setDescription(`${achievement.emoji} **${achievement.name}**\n${achievement.description}`)
                     .addFields(
-                        { name: 'المكافأة', value: `${achievement.reward} ${config.currency}` }
+                        { name: 'المكافأة المضافة', value: `${credited} ${config.currency}` }
                     )
                     .setThumbnail(message.author.displayAvatarURL())
                     .setTimestamp();
+                if (credited < achievement.reward) {
+                    achievementEmbed.setFooter({ text: 'وصلت لسقف المحفظة؛ انضاف المتاح فقط.' });
+                }
 
                 message.channel.send({ embeds: [achievementEmbed] }).catch(console.error);
             }
         }
     }
 
-    userData.achievements = unlockedAchievements;
-    db.updateUserData(userId, userData);
+    if (newUnlocks.length > 0) {
+        db.updateFields(userId, { achievements: unlockedAchievements });
+    }
 
     return newUnlocks;
 }

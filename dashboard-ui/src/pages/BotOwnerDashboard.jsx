@@ -1081,15 +1081,15 @@ export default function BotOwnerDashboard() {
   }, [loadStats])
 
   const sectionTitles = {
-    overview:   '📊 نظرة عامة',
-    control:    '⚙️ إعدادات البوت',
-    servers:    '🌐 السيرفرات',
-    economy:    '💰 الاقتصاد',
-    moderation: '🔨 الإشراف',
-    announce:   '📢 الإعلانات',
-    logs:       '📋 السجلات',
-    responses:  '🤖 الردود التلقائية',
-    welcome:    '🖼️ صورة الترحيب',
+    overview:   'نظرة عامة',
+    control:    'إعدادات البوت',
+    servers:    'السيرفرات',
+    economy:    'الاقتصاد',
+    moderation: 'الإشراف',
+    announce:   'الإعلانات',
+    logs:       'السجلات',
+    responses:  'الردود التلقائية',
+    welcome:    'صورة الترحيب',
   }
 
   const sections = {
@@ -1108,9 +1108,13 @@ export default function BotOwnerDashboard() {
     <div className="page-layout">
       <Sidebar activeSection={section} onSection={setSection} role="bot_owner" user={user} onLogout={logout} />
       <main className="main-content">
-        <div className="page-header">
-          <h1 className="page-title">{sectionTitles[section] || 'الداشبورد'}</h1>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="page-header dashboard-page-header">
+          <div className="dashboard-heading">
+            <div className="dashboard-eyebrow"><span className="dashboard-live-mark" aria-hidden="true" /> BOT CONTROL CENTER</div>
+            <h1 className="page-title">{sectionTitles[section] || 'الداشبورد'}</h1>
+            <p className="dashboard-context">كل أدوات البوت ومؤشرات تشغيله بمكان واحد.</p>
+          </div>
+          <div className="dashboard-toolbar">
             <RefreshButton busy={refreshing} lastUpdated={lastUpdated} onClick={() => loadStats()} />
             <button className="btn btn-outline btn-sm" onClick={() => navigate('/guilds')} type="button">
               🏠 إدارة السيرفرات

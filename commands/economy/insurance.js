@@ -47,14 +47,15 @@ module.exports = {
                 return message.reply(`❌ رصيدك ما يكفي! تحتاج **${cost.toLocaleString()}** ${config.currency}`);
             }
 
-            userData.balance -= cost;
-            userData.insurance = {
+            if (!db.removeMoney(message.author.id, cost)) {
+                return message.reply('❌ ما كدرنا نخصم قيمة التأمين؛ تأكد من رصيدك وحاول مرة ثانية.');
+            }
+
+            db.updateFields(message.author.id, { insurance: {
                 active: true,
                 boughtAt: now,
                 expiresAt: now + duration
-            };
-
-            db.updateUserData(message.author.id, userData);
+            } });
 
             return message.reply(`✅ تفعّل التأمين بنجاح لمدة 30 يوم! هسه فلوسك محمية من السرقة والنهب.`);
         }

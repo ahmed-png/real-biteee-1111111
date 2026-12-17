@@ -38,8 +38,8 @@ module.exports = {
     // حدود الاقتصاد (مهمة لمنع الثغرات)
     maxLoan: 50000,              // حد أقصى للقرض
     maxInvestment: 1000000,      // حد أقصى للاستثمار الواحد
-    maxBankBalance: 10000000,    // حد أقصى للبنك
-    maxWalletBalance: 5000000,   // حد أقصى للمحفظة
+    maxBankBalance: 100000000,   // حد أقصى للبنك
+    maxWalletBalance: 50000000,  // حد أقصى للمحفظة
     maxDailyAmount: 10000,       // حد أقصى ليومي (مع الـ streak)
     moneybagCooldown: 3600000,   // كولداون كيس المال: ساعة واحدة
     cooldownResetCooldown: 86400000, // كولداون إعادة الكولداون: 24 ساعة
