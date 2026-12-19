@@ -122,7 +122,7 @@ test('new server channel names are consistent English slugs with Iraqi Arabic de
     assert.ok(channels.every(channel => /^[a-z0-9-]+$/.test(channel.name)));
     assert.ok(channels.every(channel => /[\u0600-\u06FF]/.test(channel.topic || '')));
     assert.ok(channels.some(channel => channel.name === 'general-chat'));
-    assert.ok(channels.some(channel => channel.name === 'voice-pubg'));
+    assert.ok(channels.some(channel => channel.name === 'pubg-voice'));
     assert.ok(channels.some(channel => channel.name === 'welcome' && channel.dbKey === 'welcomeChannel'));
     assert.ok(channels.some(channel => channel.name === 'announcements' && channel.dbKey === 'announcementsChannel'));
     assert.ok(channels.some(channel => channel.name === 'birthdays' && channel.dbKey === 'birthdaysChannel'));
@@ -138,6 +138,13 @@ test('new server channel names are consistent English slugs with Iraqi Arabic de
     ));
     assert.ok(channels.some(channel => channel.name === 'security-logs' && channel.dbKey === 'securityLogChannelId'));
     assert.ok(channels.some(channel => channel.name === 'member-reports' && channel.dbKey === 'reportsChannel'));
+    const voiceRooms = channels.filter(channel => channel.type === ChannelType.GuildVoice);
+    assert.ok(voiceRooms.some(channel =>
+        channel.name === 'create-your-room' &&
+        channel.dbKey === 'autoVoiceChannelId' &&
+        channel.topic.includes('ردهة صوتية')
+    ));
+    assert.ok(voiceRooms.every(channel => /^[a-z0-9-]+$/.test(channel.name)));
     assert.ok(structure.categories.some(category =>
         category.name === '07・PRIVATE ROOMS' && category.dbKey === 'roomsCategoryId'
     ));

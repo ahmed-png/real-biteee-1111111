@@ -107,18 +107,30 @@ module.exports = {
         xp_boost_large: { name: 'مضاعف الخبرة (أسبوع)', price: 15000, description: 'مضاعف للخبرة لمدة 7 أيام', emoji: '⚡', duration: 7, image: 'https://images.unsplash.com/photo-1550684848-fac1c5b4e853?q=80&w=800' }
     },
 
+    colorRolePrefix: 'Color | ',
+
     // ألوان البروفايل المتاحة
     availableColors: {
-        red: { name: 'أحمر ناري', hex: '#FF0000', emoji: '🔴' },
-        blue: { name: 'أزرق سماوي', hex: '#0099FF', emoji: '🔵' },
-        green: { name: 'أخضر زمردي', hex: '#00FF00', emoji: '🟢' },
-        gold: { name: 'ذهبي فاخر', hex: '#FFD700', emoji: '🟡' },
-        purple: { name: 'بنفسجي ملكي', hex: '#9B59B6', emoji: '🟣' },
-        pink: { name: 'وردي', hex: '#FF69B4', emoji: '🌸' },
-        orange: { name: 'برتقالي', hex: '#FF8C00', emoji: '🟠' },
-        cyan: { name: 'سماوي فاتح', hex: '#00FFFF', emoji: '💠' },
-        black: { name: 'أسود أنيق', hex: '#000000', emoji: '⚫' },
-        white: { name: 'أبيض ناصع', hex: '#FFFFFF', emoji: '⚪' }
+        red: { name: 'Crimson', hex: '#FF0000', emoji: '🔴', legacyNames: ['أحمر ناري', 'أحمر'] },
+        orange: { name: 'Amber', hex: '#FF8C00', emoji: '🟠', legacyNames: ['برتقالي'] },
+        yellow: { name: 'Imperial Gold', hex: '#FFFF00', emoji: '🟡', legacyNames: ['أصفر'] },
+        lime: { name: 'Electric Lime', hex: '#88FF00', emoji: '🟢', legacyNames: ['أخضر فستقي'] },
+        green: { name: 'Emerald', hex: '#00FF00', emoji: '💚', legacyNames: ['أخضر زمردي', 'أخضر'] },
+        cyan: { name: 'Arctic Cyan', hex: '#00FFFF', emoji: '💠', legacyNames: ['سماوي فاتح', 'سماوي'] },
+        blue: { name: 'Sapphire', hex: '#0099FF', emoji: '🔵', legacyNames: ['أزرق سماوي', 'أزرق'] },
+        navy: { name: 'Midnight Blue', hex: '#0000FF', emoji: '💙' },
+        purple: { name: 'Royal Violet', hex: '#9B59B6', emoji: '💜', legacyNames: ['بنفسجي ملكي', 'بنفسجي'] },
+        magenta: { name: 'Amethyst', hex: '#FF00FF', emoji: '🩷', legacyNames: ['فوشي'] },
+        pink: { name: 'Rose Quartz', hex: '#FF69B4', emoji: '🌸', legacyNames: ['وردي', 'زهري'] },
+        brown: { name: 'Cocoa', hex: '#8B4513', emoji: '🤎', legacyNames: ['بني'] },
+        black: { name: 'Obsidian', hex: '#000000', emoji: '⚫', legacyNames: ['أسود أنيق', 'أسود'] },
+        white: { name: 'Pearl', hex: '#FFFFFF', emoji: '⚪', legacyNames: ['أبيض ناصع', 'أبيض'] },
+        gold: { name: 'Champagne Gold', hex: '#FFD700', emoji: '🟡', legacyNames: ['ذهبي فاخر', 'ذهبي'] },
+        silver: { name: 'Silver', hex: '#C0C0C0', emoji: '⚪', legacyNames: ['فضي'] },
+        rose: { name: 'Rose Gold', hex: '#B76E79', emoji: '🌹', legacyNames: ['زهري فاتح'] },
+        teal: { name: 'Deep Teal', hex: '#008080', emoji: '🩵', legacyNames: ['تركوازي'] },
+        coral: { name: 'Coral', hex: '#FF7F50', emoji: '🧡', legacyNames: ['مرجاني'] },
+        lavender: { name: 'Lavender', hex: '#E6E6FA', emoji: '💟', legacyNames: ['بنفسجي فاتح'] }
     },
 
     // إعدادات المنشن الوهمي (Ghost Ping)

@@ -338,16 +338,22 @@ function buildServerStructure(guild) {
                 emoji: '🔊',
                 voice: true,
                 channels: [
-                    { name: 'general-voice-01', type: ChannelType.GuildVoice, topic: '🔊 دردشة صوتية عامة؛ تفضلوا واحچوا براحتكم.' },
-                    { name: 'general-voice-02', type: ChannelType.GuildVoice, topic: '🔊 قناة صوتية إضافية إذا القناة الأولى صارت زحمة.' },
-                    { name: 'voice-among-us', type: ChannelType.GuildVoice, topic: '👾 اجتمعوا هنا قبل ما تبدي جولة Among Us.' },
-                    { name: 'voice-pubg', type: ChannelType.GuildVoice, topic: '🔫 قناة صوتية لفريق PUBG وتنسيق اللعب.' },
-                    { name: 'voice-call-of-duty', type: ChannelType.GuildVoice, topic: '💥 اجتمعوا وتواصلوا أثناء مباريات Call of Duty.' },
-                    { name: 'voice-fortnite', type: ChannelType.GuildVoice, topic: '🏗️ قناة صوتية لفريق Fortnite.' },
-                    { name: 'voice-valorant', type: ChannelType.GuildVoice, topic: '🎯 نسّقوا اللعب والتواصل بمباريات Valorant.' },
-                    { name: 'voice-mobile-legends', type: ChannelType.GuildVoice, topic: '🌟 قناة صوتية لفريق Mobile Legends.' },
-                    { name: 'music-lounge', type: ChannelType.GuildVoice, topic: '🎵 استمتعوا بالموسيقى والسوالف بهدوء.' },
-                    { name: 'afk-lounge', type: ChannelType.GuildVoice, topic: '🔕 مكان للأعضاء الغايبين مؤقتاً.' },
+                    {
+                        name: 'create-your-room',
+                        type: ChannelType.GuildVoice,
+                        topic: 'ادخل هنا حتى ينشئ لك البوت ردهة صوتية خاصة وينقلك إلها.',
+                        dbKey: 'autoVoiceChannelId',
+                    },
+                    { name: 'community-lounge-01', type: ChannelType.GuildVoice, topic: 'ردهة صوتية عامة للسوالف والتعارف.' },
+                    { name: 'community-lounge-02', type: ChannelType.GuildVoice, topic: 'ردهة إضافية للمجتمع إذا زاد الزحام.' },
+                    { name: 'among-us-voice', type: ChannelType.GuildVoice, topic: 'اجتمعوا هنا ونسّقوا جولة Among Us.' },
+                    { name: 'pubg-voice', type: ChannelType.GuildVoice, topic: 'ردهة فريق PUBG والتنسيق قبل اللعب.' },
+                    { name: 'call-of-duty-voice', type: ChannelType.GuildVoice, topic: 'تواصلوا ونسّقوا مباريات Call of Duty.' },
+                    { name: 'fortnite-voice', type: ChannelType.GuildVoice, topic: 'ردهة فريق Fortnite.' },
+                    { name: 'valorant-voice', type: ChannelType.GuildVoice, topic: 'نسّقوا اللعب والتواصل في Valorant.' },
+                    { name: 'mobile-legends-voice', type: ChannelType.GuildVoice, topic: 'ردهة فريق Mobile Legends.' },
+                    { name: 'music-lounge', type: ChannelType.GuildVoice, topic: 'ردهة هادئة للموسيقى والسوالف.' },
+                    { name: 'afk-lounge', type: ChannelType.GuildVoice, topic: 'مكان مؤقت للأعضاء الغايبين.' },
                 ]
             },
         ]
@@ -800,6 +806,7 @@ async function buildServer(guild, progressMsg, isReset = false) {
         PermissionFlagsBits.AddReactions,
         PermissionFlagsBits.Connect,
         PermissionFlagsBits.Speak,
+        PermissionFlagsBits.MoveMembers,
     ];
     const totalCats = structure.categories.length;
     let progress = 15;

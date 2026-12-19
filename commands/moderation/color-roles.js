@@ -1,29 +1,10 @@
 const appLogger = require('../../utils/app-logger');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits, MessageFlags } = require('discord.js');
+const config = require('../../config');
+const { findColorRole, getColorRoleName, normalizeColorRole } = require('../../utils/color-role-names');
 
-// 20 لون متنوع
-const COLORS = {
-    red: { name: 'أحمر', hex: '#FF0000', emoji: '🔴' },
-    orange: { name: 'برتقالي', hex: '#FF8800', emoji: '🟠' },
-    yellow: { name: 'أصفر', hex: '#FFFF00', emoji: '🟡' },
-    lime: { name: 'أخضر فستقي', hex: '#88FF00', emoji: '🟢' },
-    green: { name: 'أخضر', hex: '#00FF00', emoji: '💚' },
-    cyan: { name: 'سماوي', hex: '#00FFFF', emoji: '💠' },
-    blue: { name: 'أزرق', hex: '#0088FF', emoji: '🔵' },
-    navy: { name: 'أزرق غامق', hex: '#0000FF', emoji: '💙' },
-    purple: { name: 'بنفسجي', hex: '#8800FF', emoji: '💜' },
-    magenta: { name: 'فوشي', hex: '#FF00FF', emoji: '🩷' },
-    pink: { name: 'زهري', hex: '#FF88FF', emoji: '🌸' },
-    brown: { name: 'بني', hex: '#8B4513', emoji: '🤎' },
-    black: { name: 'أسود', hex: '#000000', emoji: '⚫' },
-    white: { name: 'أبيض', hex: '#FFFFFF', emoji: '⚪' },
-    gold: { name: 'ذهبي', hex: '#FFD700', emoji: '🟡' },
-    silver: { name: 'فضي', hex: '#C0C0C0', emoji: '⚪' },
-    rose: { name: 'زهري فاتح', hex: '#FF69B4', emoji: '🌹' },
-    teal: { name: 'تركوازي', hex: '#008080', emoji: '🩵' },
-    coral: { name: 'مرجاني', hex: '#FF7F50', emoji: '🧡' },
-    lavender: { name: 'بنفسجي فاتح', hex: '#E6E6FA', emoji: '💟' }
-};
+const COLORS = config.availableColors;
+const COLOR_ROLE_PREFIX = config.colorRolePrefix;
 
 // تفعيل نظام الألوان (للإدمن فقط)
 async function setupColors(message) {
@@ -38,13 +19,11 @@ async function setupColors(message) {
         let existing = 0;
 
         for (const [id, color] of Object.entries(COLORS)) {
-            const roleName = `🎨 ${color.name}`;
+            const roleName = getColorRoleName(color);
 
-            // تحقق إذا الرول موجود
-            let role = message.guild.roles.cache.find(r => r.name === roleName);
+            let role = findColorRole(message.guild.roles.cache, color);
 
             if (!role) {
-                // إنشاء الرول
                 role = await message.guild.roles.create({
                     name: roleName,
                     color: color.hex,
@@ -54,6 +33,7 @@ async function setupColors(message) {
                 });
                 created++;
             } else {
+                await normalizeColorRole(role, color);
                 existing++;
             }
         }
@@ -159,8 +139,8 @@ async function assignColorRole(interaction, identifier) {
     }
 
     try {
-        const roleName = `🎨 ${color.name}`;
-        let role = interaction.guild.roles.cache.find(r => r.name === roleName || r.name === color.name);
+        const roleName = getColorRoleName(color);
+        let role = findColorRole(interaction.guild.roles.cache, color);
 
         if (!role) {
             // إنشاء الرتبة تلقائياً إذا حُذفت أو لم تُنشأ من قبل
@@ -177,10 +157,14 @@ async function assignColorRole(interaction, identifier) {
                     content: '❌ هاللون مو متوفر، وما كدرت أنشئ رتبته تلقائياً. تأكد إن البوت عنده صلاحية إدارة الرتب.'
                 });
             }
+        } else {
+            await normalizeColorRole(role, color);
         }
 
         // إزالة جميع الألوان السابقة للأعضاء
-        const colorRoles = interaction.member.roles.cache.filter(r => r.name.startsWith('🎨'));
+        const colorRoles = interaction.member.roles.cache.filter(r =>
+            r.name.startsWith('🎨') || r.name.startsWith(COLOR_ROLE_PREFIX)
+        );
         if (colorRoles.size > 0) {
             await interaction.member.roles.remove(colorRoles);
         }
@@ -209,17 +193,19 @@ async function assignColorRole(interaction, identifier) {
 async function createGuildColorRoles(guild) {
     let created = 0;
     for (const [id, color] of Object.entries(COLORS)) {
-        const roleName = `🎨 ${color.name}`;
-        let role = guild.roles.cache.find(r => r.name === roleName);
+        const roleName = getColorRoleName(color);
+        let role = findColorRole(guild.roles.cache, color);
         if (!role) {
-            await guild.roles.create({
+            role = await guild.roles.create({
                 name: roleName,
                 color: color.hex,
                 permissions: [],
                 mentionable: false,
                 reason: 'إعداد نظام رتب الألوان'
-            }).catch(() => {});
+            });
             created++;
+        } else {
+            await normalizeColorRole(role, color);
         }
     }
     return created;
@@ -227,7 +213,9 @@ async function createGuildColorRoles(guild) {
 
 // أمر إزالة اللون
 async function removeColor(message) {
-    const colorRoles = message.member.roles.cache.filter(r => r.name.startsWith('🎨'));
+    const colorRoles = message.member.roles.cache.filter(r =>
+        r.name.startsWith('🎨') || r.name.startsWith(COLOR_ROLE_PREFIX)
+    );
 
     if (colorRoles.size === 0) {
         return message.reply('❌ ما مختار أي لون حالياً.');
@@ -263,4 +251,5 @@ module.exports = {
     createGuildColorRoles,
     removeColor,
     COLORS,
+    COLOR_ROLE_PREFIX,
 };

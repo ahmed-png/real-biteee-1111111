@@ -82,6 +82,7 @@ const guildSchema = new mongoose.Schema({
     birthdaysChannel: String,
     reportsChannel: String,
     roomsCategoryId: String,
+    autoVoiceChannelId: String,
 
     // نظام الترحيب (per-guild)
     welcomeEnabled: { type: Boolean, default: false },   // هل نظام الترحيب مفعّل؟

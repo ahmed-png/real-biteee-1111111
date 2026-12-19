@@ -82,6 +82,26 @@ module.exports = {
         }
 
         try {
+            const autoVoiceRooms = require('../utils/auto-voice-rooms');
+            const removedRooms = await autoVoiceRooms.cleanupEmptyAutoRooms(client);
+            const lobbies = await Promise.all(
+                client.guilds.cache.map(guild => autoVoiceRooms.ensureAutoVoiceLobby(guild))
+            );
+            appLogger.info(`[AutoVoice] تم التحقق من ردهات الإنشاء في ${lobbies.filter(Boolean).length} سيرفر`);
+            if (removedRooms > 0) appLogger.info(`[AutoVoice] تم تنظيف ${removedRooms} ردهة مؤقتة فارغة`);
+        } catch (err) {
+            appLogger.error('[AutoVoice] تعذر تجهيز ردهات الإنشاء:', err.message);
+        }
+
+        try {
+            const roomCreator = require('../commands/moderation/room-creator');
+            const renamedRooms = await roomCreator.normalizeExistingRoomNames(client);
+            if (renamedRooms > 0) appLogger.info(`[RoomCreator] تم توحيد أسماء ${renamedRooms} قناة غرفة`);
+        } catch (err) {
+            appLogger.error('[RoomCreator] تعذر توحيد أسماء الغرف القديمة:', err.message);
+        }
+
+        try {
             const resumedBackfills = autoRole.resumeInterruptedBackfills(client);
             if (resumedBackfills > 0) {
                 appLogger.info(`[AutoRole] استئناف فحص الأعضاء في ${resumedBackfills} سيرفر`);

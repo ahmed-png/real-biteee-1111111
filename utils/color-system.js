@@ -16,6 +16,7 @@ const {
 } = require('discord.js');
 const config = require('../config');
 const db = require('./database');
+const { findColorRole, getColorRoleName, normalizeColorRole } = require('./color-role-names');
 
 // خريطة الألوان مع مجموعات
 const COLOR_GROUPS = [
@@ -231,12 +232,8 @@ async function handleColorSelect(interaction) {
         // إسناد رتبة في الديسكورد ليتغير اللون في الشات
         let assignedRole = false;
         try {
-            const roleName = `🎨 ${colorData.name}`;
-            
-            // البحث عن الرتبة بالاسم (مع الإيموجي أو بدونه)
-            let role = interaction.guild.roles.cache.find(r => 
-                r.name === roleName || r.name === colorData.name
-            );
+            const roleName = getColorRoleName(colorData);
+            let role = findColorRole(interaction.guild.roles.cache, colorData);
 
             if (!role) {
                 // إنشاء الرتبة إذا لم تكن موجودة
@@ -247,12 +244,16 @@ async function handleColorSelect(interaction) {
                     mentionable: false,
                     reason: 'نظام الألوان: إنشاء رتبة لون تلقائياً'
                 });
+            } else {
+                await normalizeColorRole(role, colorData);
             }
 
             // إزالة جميع ألوان الأعضاء السابقة (الرتب التي تبدأ بـ  أو تطابق الألوان المتاحة)
             const colorRoleNames = Object.values(availColors).map(c => c.name);
-            const rolesToRemove = interaction.member.roles.cache.filter(r => 
-                r.name.startsWith('🎨') || colorRoleNames.includes(r.name)
+            const rolesToRemove = interaction.member.roles.cache.filter(r =>
+                r.name.startsWith('🎨') ||
+                r.name.startsWith(config.colorRolePrefix) ||
+                colorRoleNames.includes(r.name)
             );
 
             if (rolesToRemove.size > 0) {

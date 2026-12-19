@@ -15,6 +15,7 @@ const {
 } = require('discord.js');
 const config = require('../../config');
 const db = require('../../utils/database');
+const { buildRoomChannelName } = require('../../utils/room-naming');
 const fs = require('fs');
 const path = require('path');
 
@@ -42,6 +43,29 @@ function _saveRooms() {
         fs.writeFileSync(ROOMS_FILE, JSON.stringify(_rooms, null, 2), 'utf8');
         _dirty = false;
     } catch { /* ignore */ }
+}
+
+async function normalizeExistingRoomNames(client) {
+    let renamed = 0;
+    for (const room of Object.values(_loadRooms())) {
+        if (!room || typeof room !== 'object' || (room.expiresAt && room.expiresAt <= Date.now())) continue;
+        const guild = client.guilds.cache.get(room.guildId);
+        if (!guild) continue;
+
+        const textName = buildRoomChannelName('room', room.name, room.gameDisplay || room.game, room.ownerId);
+        const voiceName = buildRoomChannelName('voice', room.name, room.gameDisplay || room.game, room.ownerId);
+        for (const [channelId, name] of [[room.channelId, textName], [room.voiceChannelId, voiceName]]) {
+            const channel = channelId ? guild.channels.cache.get(channelId) : null;
+            if (!channel || channel.name === name) continue;
+            try {
+                await channel.setName(name, 'توحيد أسماء الغرف بالإنجليزية');
+                renamed++;
+            } catch (error) {
+                appLogger.error(`[RoomCreator] تعذر تحديث اسم القناة ${channel.id}:`, error.message);
+            }
+        }
+    }
+    return renamed;
 }
 
 setInterval(_saveRooms, 60_000).unref?.();
@@ -154,7 +178,8 @@ async function createRoom(message, roomName, gameName, interactionReply = null) 
     // كشف اللعبة
     const game = detectGame(gameName || '');
     const displayName = (roomName || '').trim() || `غرفة ${guild.members.cache.get(userId)?.displayName || 'العضو'}`;
-    const channelName = `${game.icon}┃${displayName.slice(0, 20).replace(/\s+/g, '-').replace(/[^a-zA-Z0-9\u0600-\u06FF┃\-_]/g, '')}`;
+    const channelName = buildRoomChannelName('room', roomName, game.displayName, userId);
+    const voiceChannelName = buildRoomChannelName('voice', roomName, game.displayName, userId);
 
     // استخدم الفئة التي أنشأها إعداد السيرفر، مع دعم الفئات القديمة.
     const guildData = db.getGuildData(guild.id);
@@ -166,11 +191,16 @@ async function createRoom(message, roomName, gameName, interactionReply = null) 
     );
 
     if (!roomsCategory) {
-        roomsCategory = await guild.channels.create({
-            name: '07・PRIVATE ROOMS',
-            type: ChannelType.GuildCategory,
-            reason: 'إنشاء فئة الغرف الخاصة',
-        }).catch(() => null);
+        try {
+            roomsCategory = await guild.channels.create({
+                name: '07・PRIVATE ROOMS',
+                type: ChannelType.GuildCategory,
+                reason: 'إنشاء فئة الغرف الخاصة',
+            });
+        } catch (error) {
+            appLogger.error('[RoomCreator] تعذر إنشاء فئة الغرف:', error.message);
+            return replyFn({ content: 'ما گدرت أجهّز قسم الغرف. تأكد أن البوت عنده صلاحية إدارة القنوات.' });
+        }
     }
 
     if (roomsCategory && guildData.roomsCategoryId !== roomsCategory.id) {
@@ -178,15 +208,20 @@ async function createRoom(message, roomName, gameName, interactionReply = null) 
         db.updateGuildData(guild.id, { roomsCategoryId: roomsCategory.id });
     }
 
-    // صلاحيات المالك
-    const ownerPermissions = [
+    const textOwnerPermissions = [
         PermissionFlagsBits.ViewChannel,
         PermissionFlagsBits.SendMessages,
         PermissionFlagsBits.ManageMessages,
+        PermissionFlagsBits.ManageChannels,
+    ];
+    const voiceOwnerPermissions = [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.Connect,
+        PermissionFlagsBits.Speak,
+        PermissionFlagsBits.ManageChannels,
         PermissionFlagsBits.MuteMembers,
         PermissionFlagsBits.DeafenMembers,
         PermissionFlagsBits.MoveMembers,
-        PermissionFlagsBits.ManageChannels,
     ];
 
     let textChannel = null;
@@ -205,17 +240,18 @@ async function createRoom(message, roomName, gameName, interactionReply = null) 
                 },
                 {
                     id: userId,
-                    allow: ownerPermissions,
+                    allow: textOwnerPermissions,
                 },
             ],
             reason: `غرفة جديدة — ${game.displayName}`,
         });
 
         voiceChannel = await guild.channels.create({
-            name: `🎤┃${displayName.slice(0, 15)}`,
+            name: voiceChannelName,
             type: ChannelType.GuildVoice,
             parent: roomsCategory,
             userLimit: 10,
+            topic: `ردهة ${game.displayName} الصوتية الخاصة بـ ${displayName}.`,
             permissionOverwrites: [
                 {
                     id: guild.roles.everyone.id,
@@ -223,7 +259,7 @@ async function createRoom(message, roomName, gameName, interactionReply = null) 
                 },
                 {
                     id: userId,
-                    allow: [...ownerPermissions, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak],
+                    allow: voiceOwnerPermissions,
                 },
             ],
             reason: `غرفة صوتية — ${game.displayName}`,
@@ -231,7 +267,14 @@ async function createRoom(message, roomName, gameName, interactionReply = null) 
 
     } catch (err) {
         appLogger.error('[RoomCreator] خطأ في إنشاء القناة:', err.message);
-        return replyFn({ content: '❌ ما كدرت أنشئ الغرفة. تأكد إن البوت عنده الصلاحيات المطلوبة.' });
+        for (const channel of [voiceChannel, textChannel].filter(Boolean).reverse()) {
+            await channel.delete('إلغاء إنشاء الغرفة غير المكتملة').catch(cleanupError => {
+                appLogger.error(`[RoomCreator] تعذر تنظيف القناة ${channel.id}:`, cleanupError.message);
+            });
+        }
+        return replyFn({
+            content: 'ما كدرت أكمّل إنشاء الغرفة. تأكد أن البوت عنده صلاحية إدارة القنوات، وحاول مرة ثانية.',
+        });
     }
 
     // خصم الرصيد
@@ -800,6 +843,7 @@ module.exports = {
     handleRoomInteraction,
     handleQuickRoomModal,
     cleanupExpiredRooms,
+    normalizeExistingRoomNames,
     ROOM_COST,
     ROOM_RENEW_COST,
     SUPPORTED_GAMES,
