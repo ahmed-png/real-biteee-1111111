@@ -156,17 +156,26 @@ async function createRoom(message, roomName, gameName, interactionReply = null) 
     const displayName = (roomName || '').trim() || `غرفة ${guild.members.cache.get(userId)?.displayName || 'العضو'}`;
     const channelName = `${game.icon}┃${displayName.slice(0, 20).replace(/\s+/g, '-').replace(/[^a-zA-Z0-9\u0600-\u06FF┃\-_]/g, '')}`;
 
-    // البحث عن فئة الغرف المخصصة
-    let roomsCategory = guild.channels.cache.find(c =>
-        c.type === ChannelType.GuildCategory && c.name.includes('الغرف المخصصة')
+    // استخدم الفئة التي أنشأها إعداد السيرفر، مع دعم الفئات القديمة.
+    const guildData = db.getGuildData(guild.id);
+    let roomsCategory = guild.channels.cache.get(guildData.roomsCategoryId);
+    if (roomsCategory?.type !== ChannelType.GuildCategory) roomsCategory = null;
+    roomsCategory ||= guild.channels.cache.find(c =>
+        c.type === ChannelType.GuildCategory &&
+        (c.name.includes('PRIVATE ROOMS') || c.name.includes('الغرف المخصصة'))
     );
 
     if (!roomsCategory) {
         roomsCategory = await guild.channels.create({
-            name: '🏠 الغرف المخصصة',
+            name: '07・PRIVATE ROOMS',
             type: ChannelType.GuildCategory,
             reason: 'إنشاء فئة الغرف الخاصة',
         }).catch(() => null);
+    }
+
+    if (roomsCategory && guildData.roomsCategoryId !== roomsCategory.id) {
+        guildData.roomsCategoryId = roomsCategory.id;
+        db.updateGuildData(guild.id, { roomsCategoryId: roomsCategory.id });
     }
 
     // صلاحيات المالك

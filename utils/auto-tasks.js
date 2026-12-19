@@ -14,7 +14,10 @@ async function checkBirthdays(client) {
         const todayStr = `${today.getMonth() + 1}-${today.getDate()}`;
 
         for (const guild of client.guilds.cache.values()) {
-            const birthdayChannel = guild.channels.cache.find(ch => ch.name === '🎂┃birthdays');
+            const guildData = db.getGuildData(guild.id);
+            const birthdayChannel = guildData.birthdaysChannel
+                ? guild.channels.cache.get(guildData.birthdaysChannel)
+                : guild.channels.cache.find(ch => ch.name === 'birthdays' || ch.name === '🎂┃birthdays');
             if (!birthdayChannel) continue;
 
             for (const [id, member] of guild.members.cache) {
@@ -120,7 +123,11 @@ async function autoRoleByLevel(member, level) {
 
 // 5. Enhanced Welcome/Leave Messages
 async function enhancedWelcome(member) {
-    const welcomeChannel = member.guild.channels.cache.find(ch => ch.name === '👋┃welcome');
+    const guildData = db.getGuildData(member.guild.id);
+    if (!guildData.welcomeEnabled) return;
+    const welcomeChannel = guildData.welcomeChannel
+        ? member.guild.channels.cache.get(guildData.welcomeChannel)
+        : member.guild.channels.cache.find(ch => ch.name === 'welcome' || ch.name === '👋┃welcome');
     if (!welcomeChannel) return;
 
     const memberCount = member.guild.memberCount;

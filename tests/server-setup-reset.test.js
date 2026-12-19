@@ -73,7 +73,27 @@ test('reset records failed deletions and continues cleaning the rest of the serv
 
     assert.deepEqual(deleted, ['delete-category']);
     assert.equal(results.errors, 1);
-    assert.deepEqual(results.cleanupFailures, ['old-forum (keep-failing)']);
+    assert.deepEqual(results.cleanupFailures, [{
+        name: 'old-forum',
+        id: 'keep-failing',
+        reason: 'missing permission',
+    }]);
+    assert.throws(() => serverSetup.assertCleanupComplete(results), /ما أنشأت هيكل جديد/);
+});
+
+test('reset refuses to start when the bot itself lacks channel-management permission', async () => {
+    let fetchedChannels = false;
+    await assert.rejects(
+        serverSetup.deleteExistingChannels({
+            members: { me: { permissions: { has: () => false } } },
+            channels: {
+                cache: new Map(),
+                async fetch() { fetchedChannels = true; return new Map(); },
+            },
+        }, null, { errors: 0, cleanupFailures: [] }),
+        /Manage Channels/,
+    );
+    assert.equal(fetchedChannels, false);
 });
 
 test('reset does not create a replacement structure when channel discovery fails', async () => {
@@ -103,6 +123,24 @@ test('new server channel names are consistent English slugs with Iraqi Arabic de
     assert.ok(channels.every(channel => /[\u0600-\u06FF]/.test(channel.topic || '')));
     assert.ok(channels.some(channel => channel.name === 'general-chat'));
     assert.ok(channels.some(channel => channel.name === 'voice-pubg'));
+    assert.ok(channels.some(channel => channel.name === 'welcome' && channel.dbKey === 'welcomeChannel'));
+    assert.ok(channels.some(channel => channel.name === 'announcements' && channel.dbKey === 'announcementsChannel'));
+    assert.ok(channels.some(channel => channel.name === 'birthdays' && channel.dbKey === 'birthdaysChannel'));
+    assert.ok(channels.some(channel =>
+        channel.name === 'color-roles' &&
+        channel.dbKey === 'colorsChannel' &&
+        channel.dbKeys.includes('colorChannelId')
+    ));
+    assert.ok(channels.some(channel =>
+        channel.name === 'audit-logs' &&
+        channel.dbKey === 'logChannel' &&
+        channel.dbKeys.includes('logChannelId')
+    ));
+    assert.ok(channels.some(channel => channel.name === 'security-logs' && channel.dbKey === 'securityLogChannelId'));
+    assert.ok(channels.some(channel => channel.name === 'member-reports' && channel.dbKey === 'reportsChannel'));
+    assert.ok(structure.categories.some(category =>
+        category.name === '07・PRIVATE ROOMS' && category.dbKey === 'roomsCategoryId'
+    ));
 });
 
 test('channel lookup fallbacks recognize the refreshed channel names', () => {

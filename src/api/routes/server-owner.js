@@ -100,8 +100,15 @@ router.get('/info', async (req, res) => {
     const client = req.app.get('client');
     try {
         const guild = await client.guilds.fetch(guildId);
+        const channels = typeof guild.channels.fetch === 'function'
+            ? await guild.channels.fetch()
+            : guild.channels.cache;
         const guildData = db.getGuildData(guildId);
         const botMember = guild.members.me;
+        const getChannelName = channelId =>
+            channels?.get(channelId)?.name
+            || guild.channels.cache.get(channelId)?.name
+            || null;
 
         res.json({
             success: true,
@@ -117,13 +124,9 @@ router.get('/info', async (req, res) => {
             },
             settings: {
                 colorChannelId: guildData.colorChannelId,
-                colorChannelName: guildData.colorChannelId
-                    ? guild.channels.cache.get(guildData.colorChannelId)?.name || null
-                    : null,
+                colorChannelName: guildData.colorChannelId ? getChannelName(guildData.colorChannelId) : null,
                 logChannelId: guildData.logChannelId,
-                logChannelName: guildData.logChannelId
-                    ? guild.channels.cache.get(guildData.logChannelId)?.name || null
-                    : null,
+                logChannelName: guildData.logChannelId ? getChannelName(guildData.logChannelId) : null,
                 protectionSettings: guildData.protectionSettings || {},
                 prefix: guildData.prefix,
             },
@@ -146,9 +149,13 @@ router.get('/channels', async (req, res) => {
     try {
         const guild = await client.guilds.fetch(guildId);
         const botMember = guild.members.me;
+        const fetchedChannels = typeof guild.channels.fetch === 'function'
+            ? await guild.channels.fetch()
+            : guild.channels.cache;
+        const channelCollection = fetchedChannels || guild.channels.cache;
 
         // جلب جميع Text Channels فقط
-        const channels = guild.channels.cache
+        const channels = channelCollection
             .filter(c => c.type === ChannelType.GuildText)
             .sort((a, b) => a.position - b.position)
             .map(c => channelInfo(c, botMember));

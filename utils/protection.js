@@ -364,8 +364,12 @@ async function logProtection(guild, data) {
         // تجاهل أي فعل يُنفّذه البوت نفسه — لا نريده يظهر في لوق الحماية كمخالف
         if (data.user && (data.user.bot === true || data.user.id === guild.client?.user?.id)) return;
 
-        // نرسل أولاً لقناة الحماية، ثم لقناة السجلات كـ fallback
-        const logCh = channelResolver.resolve(guild, 'logChannel');
+        // قناة الحماية أولاً، ثم قناة السجلات العامة كخيار احتياطي.
+        const securityChannelId = db.getGuildData(guild.id).securityLogChannelId;
+        const securityChannel = securityChannelId
+            ? guild.channels.cache.get(securityChannelId)
+            : null;
+        const logCh = securityChannel || channelResolver.resolve(guild, 'logChannel');
         if (!logCh) return;
 
         // ترجمة أنواع الحماية للعربية

@@ -3,6 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
+const { Collection } = require('discord.js');
+const { ChannelType, PermissionsBitField } = require('discord.js');
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-for-server-owner-welcome';
@@ -24,14 +26,47 @@ const foreignChannel = {
     type: 0,
     name: 'foreign-channel',
 };
+const colorChannel = {
+    id: '567890123456789012',
+    guildId,
+    type: ChannelType.GuildText,
+    name: 'color-roles',
+    position: 1,
+    permissionsFor: () => ({ has: () => true }),
+};
+const logChannel = {
+    ...colorChannel,
+    id: '678901234567890123',
+    name: 'audit-logs',
+    position: 2,
+};
+const fetchedChannels = new Collection([
+    [colorChannel.id, colorChannel],
+    [logChannel.id, logChannel],
+]);
+const botPermissions = {
+    has: permission => permission === PermissionsBitField.Flags.Administrator
+        || permission === PermissionsBitField.Flags.ViewAuditLog,
+    toArray: () => ['Administrator', 'ViewAuditLog'],
+};
 const guild = {
     id: guildId,
     ownerId,
+    name: 'Test Guild',
+    memberCount: 12,
+    premiumTier: 0,
+    premiumSubscriptionCount: 0,
+    createdAt: new Date('2024-01-01T00:00:00Z'),
+    iconURL: () => null,
     channels: {
-        cache: new Map(),
-        fetch: async id => id === foreignChannelId ? foreignChannel : null,
+        cache: new Collection(),
+        fetch: async id => {
+            if (id === foreignChannelId) return foreignChannel;
+            if (id) return fetchedChannels.get(id) || null;
+            return fetchedChannels;
+        },
     },
-    members: { me: { permissions: { has: () => true } } },
+    members: { me: { permissions: botPermissions } },
 };
 const client = {
     isReady: () => true,
@@ -114,4 +149,23 @@ test('welcome enabled accepts only a boolean value', async () => {
     assert.equal(response.status, 400);
     assert.deepEqual(updates, []);
     assert.match(data.error, /غير صالحة/);
+});
+
+test('server dashboard resolves setup channel names and lists uncached channels', async () => {
+    guildData = {
+        welcomeChannel: foreignChannelId,
+        colorChannelId: colorChannel.id,
+        logChannelId: logChannel.id,
+    };
+
+    const infoResponse = await request('/info');
+    const info = await infoResponse.json();
+    const channelsResponse = await request('/channels');
+    const channelList = await channelsResponse.json();
+
+    assert.equal(infoResponse.status, 200);
+    assert.equal(info.settings.colorChannelName, 'color-roles');
+    assert.equal(info.settings.logChannelName, 'audit-logs');
+    assert.equal(channelsResponse.status, 200);
+    assert.deepEqual(channelList.channels.map(channel => channel.id), [colorChannel.id, logChannel.id]);
 });

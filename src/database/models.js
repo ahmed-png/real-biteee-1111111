@@ -74,8 +74,14 @@ const guildSchema = new mongoose.Schema({
     jailRole: String,
     muteRole: String,
     logChannel: String,
+    logChannelId: String,
+    securityLogChannelId: String,
     punishmentsChannel: String,
     gamesChannel: String,
+    announcementsChannel: String,
+    birthdaysChannel: String,
+    reportsChannel: String,
+    roomsCategoryId: String,
 
     // نظام الترحيب (per-guild)
     welcomeEnabled: { type: Boolean, default: false },   // هل نظام الترحيب مفعّل؟
@@ -118,7 +124,14 @@ const guildSchema = new mongoose.Schema({
 
     colorChannelId: String,
     colorMessageId: String,
-    logChannelId: String,
+    aiChannel: String,
+    botChannel: String,
+    leaderboardChannel: String,
+    colorsChannel: String,
+    roomsChannel: String,
+    ownerChannel: String,
+    adminChannel: String,
+    jailChannel: String,
     protectionSettings: { type: Object, default: {} },
 
     setupComplete: { type: Boolean, default: false },

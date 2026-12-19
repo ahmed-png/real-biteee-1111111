@@ -323,8 +323,12 @@ function _defaultGuild(guildId) {
         serverAutoResponsesEnabled: true,
         serverAutoResponses: [],
         // إعدادات أخرى
-        bankChannel: null, jailRole: null, muteRole: null, logChannel: null, punishmentsChannel: null,
-        gamesChannel: null, colorChannelId: null, colorMessageId: null, logChannelId: null,
+        bankChannel: null, jailRole: null, muteRole: null, logChannel: null, logChannelId: null,
+        securityLogChannelId: null, punishmentsChannel: null, gamesChannel: null,
+        announcementsChannel: null, birthdaysChannel: null, reportsChannel: null,
+        roomsCategoryId: null, aiChannel: null, botChannel: null, leaderboardChannel: null,
+        colorsChannel: null, colorChannelId: null, colorMessageId: null, roomsChannel: null,
+        ownerChannel: null, adminChannel: null, jailChannel: null,
         protectionSettings: {},
         setupComplete: false, prefix: '!', language: 'ar', economyEnabled: true, gamesEnabled: true, aiEnabled: true,
         autoModEnabled: true, antiSpamEnabled: true, antiLinkEnabled: false, antiCapsEnabled: true, antiRaidEnabled: true
