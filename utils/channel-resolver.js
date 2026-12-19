@@ -14,22 +14,22 @@ const db = require('./database');
 // خريطة أسماء القنوات المعروفة
 const CHANNEL_NAMES = {
     // قنوات سجلات وإدارة
-    logChannel:         ['سجلات-كاملة', 'الحماية', 'سجلات', 'log', 'logs', 'bot-logs', 'سجل', 'audit-log'],
-    punishmentsChannel: ['العقوبات', 'عقوبات', 'punishments', 'مخالفات'],
+    logChannel:         ['سجلات-كاملة', 'الحماية', 'سجلات', 'security-logs', 'audit-logs', 'log', 'logs', 'bot-logs', 'سجل', 'audit-log'],
+    punishmentsChannel: ['العقوبات', 'عقوبات', 'mod-actions', 'punishments', 'مخالفات'],
     ownerChannel:       ['لوحة-الأونر', 'لوحة-التحكم', 'owner', 'owner-panel', 'الأونر'],
-    adminChannel:       ['الإدارة-العامة', 'ادارة', 'إدارة', 'admin', 'staff'],
-    reportsChannel:     ['التقارير', 'تقارير', 'reports'],
+    adminChannel:       ['الإدارة-العامة', 'ادارة', 'إدارة', 'staff-chat', 'admin', 'staff'],
+    reportsChannel:     ['التقارير', 'تقارير', 'member-reports', 'reports'],
     // قنوات عامة
     bankChannel:        ['البنك', 'bank', 'الاقتصاد'],
-    gamesChannel:       ['الألعاب-المصغرة', 'الألعاب', 'games', 'ألعاب'],
+    gamesChannel:       ['الألعاب-المصغرة', 'الألعاب', 'mini-games', 'games', 'ألعاب'],
     welcomeChannel:     ['الترحيب', 'welcome', 'ترحيب'],
     announcementsChannel: ['الإعلانات', 'اعلانات', 'announcements'],
-    aiChannel:          ['البوت-الذكي', 'ai', 'ذكاء', 'الذكاء'],
+    aiChannel:          ['البوت-الذكي', 'ai-chat', 'ai', 'ذكاء', 'الذكاء'],
     botChannel:         ['أوامر-البوت', 'بوت', 'bot-commands', 'commands'],
     leaderboardChannel: ['لوحة-الصدارة', 'صدارة', 'leaderboard'],
-    colorsChannel:      ['اختيار-الألوان', 'ألوان', 'colors'],
-    roomsChannel:       ['شرح-نظام-الغرف', 'غرف', 'rooms'],
-    jailChannel:        ['السجن', 'سجن', 'jail'],
+    colorsChannel:      ['اختيار-الألوان', 'ألوان', 'color-roles', 'colors'],
+    roomsChannel:       ['شرح-نظام-الغرف', 'room-guide', 'غرف', 'rooms'],
+    jailChannel:        ['السجن', 'timeout-room', 'سجن', 'jail'],
 };
 
 // Cache لتسريع البحث

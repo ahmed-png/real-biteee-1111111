@@ -27,6 +27,8 @@ test('server activation builds channels and the full server', () => {
 
 test('reset activation remains distinct from both setup actions', () => {
     assert.equal(resolveSetupAction('اعادة تفعيل', '!'), 'reset-server');
+    assert.equal(resolveSetupAction('إعادة تفعيل', '!'), 'reset-server');
+    assert.equal(resolveSetupAction('!إعادة تفعيل', '!'), 'reset-server');
     assert.equal(resolveSetupAction('!reset-server', '!'), 'reset-server');
 });
 

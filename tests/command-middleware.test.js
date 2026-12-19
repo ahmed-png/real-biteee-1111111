@@ -70,6 +70,21 @@ test('special server setup aliases proceed for members with the required permiss
     assert.equal(message.replies.length, 0);
 });
 
+test('server reset aliases pass the reset mode to the setup command', async t => {
+    let receivedOptions;
+    t.mock.method(botSettings, 'isCommandDisabled', () => false);
+    t.mock.method(serverSetupCommand, 'execute', async (_message, _args, options) => {
+        receivedOptions = options;
+    });
+    const message = createMessage('اعادة تفعيل', {
+        permissions: [PermissionFlagsBits.Administrator],
+    });
+
+    await commandsMiddleware(message);
+
+    assert.deepEqual(receivedOptions, { isReset: true });
+});
+
 test('legacy command replies are presented as branded embeds without losing components', async t => {
     t.mock.method(botSettings, 'isCommandDisabled', () => false);
     const message = createMessage(`${config.prefix}ping`);

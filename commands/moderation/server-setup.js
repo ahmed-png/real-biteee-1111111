@@ -15,6 +15,7 @@ const {
 const config = require('../../config');
 const db = require('../../utils/database');
 const channelResolver = require('../../utils/channel-resolver');
+const { resolveSetupAction } = require('../../utils/command-routing');
 
 // الألوان
 const C = {
@@ -50,33 +51,33 @@ function buildServerStructure(guild) {
     return {
         categories: [
             {
-                name: '📌 المعلومات والإعلانات',
+                name: '01・WELCOME & INFO',
                 emoji: '📌',
                 locked: true,       // الفئة كلها للقراءة فقط
                 channels: [
                     {
-                        name: '📜┃القوانين',
+                        name: 'rules',
                         type: ChannelType.GuildText,
-                        topic: '⚖️ قوانين السيرفر — اقروها والتزموا بيها',
+                        topic: '⚖️ القوانين الرسمية للسيرفر؛ اقروها والتزموا بيها حتى تبقى الأجواء حلوة.',
                         readOnly: true,
                         botPost: 'rules',   // البوت ينشر هنا
                     },
                     {
-                        name: '📢┃الإعلانات',
+                        name: 'announcements',
                         type: ChannelType.GuildText,
-                        topic: '📢 إعلانات الإدارة الرسمية',
+                        topic: '📢 هنا تنزل الإدارة آخر الأخبار والتنبيهات المهمة.',
                         readOnly: true,
                     },
                     {
-                        name: '👋┃الترحيب',
+                        name: 'welcome',
                         type: ChannelType.GuildText,
-                        topic: '🌟 هلا بالأعضاء الجدد — من هنا تبدي رحلتكم!',
+                        topic: '🌟 رحّبوا بالأعضاء الجدد وخلوهم يحسون إنهم بين أهلهم.',
                         readOnly: true,
                     },
                     {
-                        name: '🤖┃أوامر-البوت',
+                        name: 'bot-commands',
                         type: ChannelType.GuildText,
-                        topic: '⚙️ اكتب أوامر البوت هنا | للشرح الكامل اكتب شرح',
+                        topic: '⚙️ جرّب أوامر البوت هنا؛ اكتب «مساعدة» حتى تشوف الدليل الكامل.',
                         readOnly: false,
                         dbKey: 'botChannel',
                         botPost: 'botGuide',
@@ -84,154 +85,154 @@ function buildServerStructure(guild) {
                 ]
             },
             {
-                name: '💬 الدردشة العامة',
+                name: '02・COMMUNITY',
                 emoji: '💬',
                 channels: [
                     {
-                        name: '💬┃الدردشة-العامة',
+                        name: 'general-chat',
                         type: ChannelType.GuildText,
-                        topic: '🗣️ احچي عن أي شي — الدردشة مفتوحة للكل',
+                        topic: '🗣️ سوالفكم العامة ومشاركاتكم اليومية مكانها هنا.',
                     },
                     {
-                        name: '🖼️┃الصور-والميمز',
+                        name: 'media-share',
                         type: ChannelType.GuildText,
-                        topic: '🎭 شارك الصور والميمز اللي تعجبك',
+                        topic: '🎭 شارك الصور والميمز والمقاطع اللي تضحّككم.',
                     },
                     {
-                        name: '📲┃السوشيال-ميديا',
+                        name: 'social-feed',
                         type: ChannelType.GuildText,
-                        topic: '📱 شارك محتوى السوشيال ميديا — يوتيوب، تيك توك، إنستا',
+                        topic: '📱 شارك المقاطع والمنشورات الحلوة من منصات التواصل.',
                     },
                     {
-                        name: '🤖┃البوت-الذكي',
+                        name: 'ai-chat',
                         type: ChannelType.GuildText,
-                        topic: '🧠 احچي ويا الذكاء الاصطناعي — منشن البوت أو اكتب رسالة',
+                        topic: '🧠 احچي ويا البوت الذكي؛ منشنه أو اكتب رسالتك وياه.',
                         dbKey: 'aiChannel',
                     },
                 ]
             },
             {
-                name: '💰 البنك والاقتصاد',
+                name: '03・ECONOMY',
                 emoji: '💰',
                 channels: [
                     {
-                        name: '💰┃البنك',
+                        name: 'bank',
                         type: ChannelType.GuildText,
-                        topic: '🏦 خدمات البنك — رصيد، يومي، عمل، تحويل',
+                        topic: '🏦 تابع رصيدك، خذ مكافأتك اليومية، وجرّب أوامر الاقتصاد.',
                         dbKey: 'bankChannel',
                     },
                     {
-                        name: '🛒┃المتجر',
+                        name: 'shop',
                         type: ChannelType.GuildText,
-                        topic: '🛍️ اكتب: متجر | أغراض نادرة وعروض يومية',
+                        topic: '🛍️ تفقد المتجر واكتشف الأغراض والعروض المتوفرة.',
                     },
                     {
-                        name: '📈┃الأسهم-والاستثمار',
+                        name: 'investments',
                         type: ChannelType.GuildText,
-                        topic: '💹 اكتب: استثمار | جرّب تضاعف ثروتك',
+                        topic: '💹 تابع السوق واستثمر بحسابك الافتراضي؛ المخاطرة عليك.',
                     },
                     {
-                        name: '🏆┃لوحة-الصدارة',
+                        name: 'leaderboard',
                         type: ChannelType.GuildText,
-                        topic: '👑 أغنى أعضاء السيرفر — اكتب: صدارة',
+                        topic: '👑 شوف ترتيب الأعضاء وتحدّى أصحاب المراكز الأولى.',
                         dbKey: 'leaderboardChannel',
                         botPost: 'leaderboard',
                     },
                 ]
             },
             {
-                name: '🎮 ألعاب البوت',
+                name: '04・BOT GAMES',
                 emoji: '🎮',
                 channels: [
                     {
-                        name: '🎮┃الألعاب-المصغرة',
+                        name: 'mini-games',
                         type: ChannelType.GuildText,
-                        topic: '🎲 العب XO وRPS وتريفيا — اكتب: العاب',
+                        topic: '🎲 العب الألعاب السريعة وتحدّى أصدقاءك.',
                         dbKey: 'gamesChannel',
                     },
                     {
-                        name: '🎯┃التريفيا',
+                        name: 'trivia',
                         type: ChannelType.GuildText,
-                        topic: '🧠 اختبر معلوماتك — اكتب: تريفيا',
+                        topic: '🧠 اختبر معلوماتك بتحديات وأسئلة متنوعة.',
                     },
                     {
-                        name: '🎰┃الكازينو',
+                        name: 'casino',
                         type: ChannelType.GuildText,
-                        topic: '🎲 بلاك جاك، روليت، سلوت — اكتب: كازينو',
+                        topic: '🎲 ألعاب ترفيهية برصيد البوت الافتراضي؛ العب بمسؤولية.',
                     },
                     {
-                        name: '🏆┃الإنجازات',
+                        name: 'achievements',
                         type: ChannelType.GuildText,
-                        topic: '⭐ شوف مستواك وإنجازاتك — اكتب: بروفايل',
+                        topic: '⭐ تابع إنجازاتك ومستواك وتقدمك داخل البوت.',
                     },
                 ]
             },
             {
-                name: '🕹️ غرف الألعاب الشهيرة',
+                name: '05・GAMING HUB',
                 emoji: '🕹️',
                 channels: [
                     {
-                        name: '👾┃عام-الألعاب',
+                        name: 'gaming-chat',
                         type: ChannelType.GuildText,
-                        topic: '🎮 دردشة الألعاب — شارك مقاطعك ونتائجك',
+                        topic: '🎮 سوالف الألعاب ومشاركة اللقطات والنتائج.',
                     },
                     {
-                        name: '🔴┃أموك-اص-Among-Us',
+                        name: 'among-us',
                         type: ChannelType.GuildText,
-                        topic: '👀 منو الغشّاش؟ | اكتب: غرفة جديدة [اسم] امونق اص',
+                        topic: '👀 دور على لاعبين لـ Among Us؛ اكتب «غرفة جديدة» حتى تسوي غرفة.',
                         game: 'AmongUs',
                     },
                     {
-                        name: '🟡┃ببجي-PUBG',
+                        name: 'pubg',
                         type: ChannelType.GuildText,
-                        topic: '🔫 غرف PUBG | اكتب: غرفة جديدة [اسم] ببجي',
+                        topic: '🔫 نسّق مباريات PUBG وسوّوا غرفة خاصة للعب.',
                         game: 'PUBG',
                     },
                     {
-                        name: '🟢┃كول-اوف-ديوتي-COD',
+                        name: 'call-of-duty',
                         type: ChannelType.GuildText,
-                        topic: '💥 غرف COD Warzone | اكتب: غرفة جديدة [اسم] كول اوف ديوتي',
+                        topic: '💥 دور على فريق لـ Call of Duty أو أنشئ غرفة خاصة.',
                         game: 'COD',
                     },
                     {
-                        name: '🔵┃فورتنايت',
+                        name: 'fortnite',
                         type: ChannelType.GuildText,
-                        topic: '🏗️ غرف Fortnite | اكتب: غرفة جديدة [اسم] فورتنايت',
+                        topic: '🏗️ اجمع فريق Fortnite ورتّبوا لعبتكم.',
                         game: 'Fortnite',
                     },
                     {
-                        name: '🟣┃فالورانت',
+                        name: 'valorant',
                         type: ChannelType.GuildText,
-                        topic: '🎯 غرف Valorant | اكتب: غرفة جديدة [اسم] فالورانت',
+                        topic: '🎯 نسّق مباريات Valorant وابحث عن أعضاء لفريقك.',
                         game: 'Valorant',
                     },
                     {
-                        name: '⚫┃ماين-كرافت',
+                        name: 'minecraft',
                         type: ChannelType.GuildText,
-                        topic: '⛏️ غرف Minecraft | اكتب: غرفة جديدة [اسم] ماين كرافت',
+                        topic: '⛏️ شارك عوالم Minecraft وسوّوا غرفة للبناء والاستكشاف.',
                         game: 'Minecraft',
                     },
                     {
-                        name: '🌟┃موبايل-ليجند',
+                        name: 'mobile-legends',
                         type: ChannelType.GuildText,
-                        topic: '⚔️ غرف Mobile Legends | اكتب: غرفة جديدة [اسم] موبايل ليجند',
+                        topic: '⚔️ كوّن فريق Mobile Legends ورتّبوا وقت اللعب.',
                         game: 'MobileLegends',
                     },
                     {
-                        name: '📣┃الإعلان-عن-غرف',
+                        name: 'looking-for-group',
                         type: ChannelType.GuildText,
-                        topic: '📣 أعلن عن غرفتك هنا، مهما كانت اللعبة',
+                        topic: '📣 دور على أعضاء للعب أو أعلن عن مجموعتك.',
                     },
                 ]
             },
             {
-                name: '🎨 الألوان والزينة',
+                name: '06・COLOR STUDIO',
                 emoji: '🎨',
                 channels: [
                     {
-                        name: '🎨┃اختيار-الألوان',
+                        name: 'color-roles',
                         type: ChannelType.GuildText,
-                        topic: '🌈 اختار لون حسابك — اضغط أحد الأزرار!',
+                        topic: '🌈 اختار اللون اللي يعجبك من الأزرار وخلي حسابك على ذوقك.',
                         readOnly: true,
                         dbKey: 'colorsChannel',
                         botPost: 'colors',
@@ -239,13 +240,13 @@ function buildServerStructure(guild) {
                 ]
             },
             {
-                name: '🏠 الغرف المخصصة',
+                name: '07・PRIVATE ROOMS',
                 emoji: '🏠',
                 channels: [
                     {
-                        name: '📖┃شرح-نظام-الغرف',
+                        name: 'room-guide',
                         type: ChannelType.GuildText,
-                        topic: '💡 شلون تسوي غرفتك الخاصة؟',
+                        topic: '💡 كل التفاصيل عن إنشاء غرفتك الخاصة وإدارتها موجودة هنا.',
                         readOnly: true,
                         dbKey: 'roomsChannel',
                         botPost: 'roomsGuide',
@@ -253,88 +254,88 @@ function buildServerStructure(guild) {
                 ]
             },
             {
-                name: '⚖️ العقوبات والتقارير',
+                name: '08・MODERATION',
                 emoji: '⚖️',
                 privateAdmin: true,
                 channels: [
                     {
-                        name: '⚖️┃العقوبات',
+                        name: 'mod-actions',
                         type: ChannelType.GuildText,
-                        topic: '📋 سجل إجراءات الإشراف التلقائية',
+                        topic: '📋 سجل إجراءات الإشراف والعقوبات داخل السيرفر.',
                         privateAdmin: true,
                         dbKey: 'punishmentsChannel',
                     },
                     {
-                        name: '🚨┃التقارير',
+                        name: 'member-reports',
                         type: ChannelType.GuildText,
-                        topic: '📝 بلاغات الأعضاء — الإدارة تتابعها',
+                        topic: '📝 قناة خاصة لمتابعة بلاغات الأعضاء من قبل الإدارة.',
                         privateAdmin: true,
                     },
                     {
-                        name: '🛡️┃الحماية',
+                        name: 'security-logs',
                         type: ChannelType.GuildText,
-                        topic: '🔒 سجل أحداث الأمان — Anti-Nuke, Anti-Spam',
+                        topic: '🔒 سجلات الحماية والتنبيهات الأمنية الخاصة بالسيرفر.',
                         privateAdmin: true,
                         dbKey: 'logChannel',
                     },
                 ]
             },
             {
-                name: '🔒 السجن',
+                name: '09・TIMEOUT',
                 emoji: '🔒',
                 isJail: true,
                 channels: [
                     {
-                        name: '🔒┃السجن',
+                        name: 'timeout-room',
                         type: ChannelType.GuildText,
-                        topic: '⛓️ انحطّيت هنا بسبب مخالفة القوانين',
+                        topic: '⛓️ مساحة الأعضاء الموقوفين مؤقتاً؛ تواصلوا مع الإدارة للاستفسار.',
                         dbKey: 'jailChannel',
                     },
                 ]
             },
             {
-                name: '👑 الإدارة',
+                name: '10・STAFF',
                 emoji: '👑',
                 privateAdmin: true,
                 channels: [
                     {
-                        name: '👑┃لوحة-الأونر',
+                        name: 'owner-panel',
                         type: ChannelType.GuildText,
-                        topic: '🔐 للأونر بس — اكتب داشبورد حتى تفتح لوحة التحكم',
+                        topic: '🔐 قناة خاصة بمالك السيرفر؛ اكتب «داشبورد» لفتح لوحة التحكم.',
                         privateAdmin: true,
                         dbKey: 'ownerChannel',
                     },
                     {
-                        name: '⚙️┃الإدارة-العامة',
+                        name: 'staff-chat',
                         type: ChannelType.GuildText,
-                        topic: '🛠️ قناة الإدارة — للنقاشات والقرارات الداخلية',
+                        topic: '🛠️ مساحة الإدارة للنقاشات والتنسيق الداخلي.',
                         privateAdmin: true,
                         dbKey: 'adminChannel',
                     },
                     {
-                        name: '📝┃السجلات-الكاملة',
+                        name: 'audit-logs',
                         type: ChannelType.GuildText,
-                        topic: '📊 سجلات النظام بالتفصيل — كل الأحداث',
+                        topic: '📊 سجل أحداث السيرفر لمراجعة النشاط والتغييرات.',
                         privateAdmin: true,
                         dbKey: 'logChannel',
                     },
                 ]
             },
             {
-                name: '🔊 القنوات الصوتية',
+                name: '11・VOICE LOUNGE',
                 emoji: '🔊',
                 voice: true,
                 channels: [
-                    { name: '🔊┃صوتي-عام-1',    type: ChannelType.GuildVoice },
-                    { name: '🔊┃صوتي-عام-2',    type: ChannelType.GuildVoice },
-                    { name: '👾┃Among-Us-🔴',   type: ChannelType.GuildVoice },
-                    { name: '🔫┃PUBG-🟡',        type: ChannelType.GuildVoice },
-                    { name: '💥┃COD-🟢',         type: ChannelType.GuildVoice },
-                    { name: '🏗️┃Fortnite-🔵',   type: ChannelType.GuildVoice },
-                    { name: '🎯┃Valorant-🟣',    type: ChannelType.GuildVoice },
-                    { name: '🌟┃Mobile-Legends', type: ChannelType.GuildVoice },
-                    { name: '🎵┃الموسيقى',       type: ChannelType.GuildVoice },
-                    { name: '🔕┃AFK-غائب',       type: ChannelType.GuildVoice },
+                    { name: 'general-voice-01', type: ChannelType.GuildVoice, topic: '🔊 دردشة صوتية عامة؛ تفضلوا واحچوا براحتكم.' },
+                    { name: 'general-voice-02', type: ChannelType.GuildVoice, topic: '🔊 قناة صوتية إضافية إذا القناة الأولى صارت زحمة.' },
+                    { name: 'voice-among-us', type: ChannelType.GuildVoice, topic: '👾 اجتمعوا هنا قبل ما تبدي جولة Among Us.' },
+                    { name: 'voice-pubg', type: ChannelType.GuildVoice, topic: '🔫 قناة صوتية لفريق PUBG وتنسيق اللعب.' },
+                    { name: 'voice-call-of-duty', type: ChannelType.GuildVoice, topic: '💥 اجتمعوا وتواصلوا أثناء مباريات Call of Duty.' },
+                    { name: 'voice-fortnite', type: ChannelType.GuildVoice, topic: '🏗️ قناة صوتية لفريق Fortnite.' },
+                    { name: 'voice-valorant', type: ChannelType.GuildVoice, topic: '🎯 نسّقوا اللعب والتواصل بمباريات Valorant.' },
+                    { name: 'voice-mobile-legends', type: ChannelType.GuildVoice, topic: '🌟 قناة صوتية لفريق Mobile Legends.' },
+                    { name: 'music-lounge', type: ChannelType.GuildVoice, topic: '🎵 استمتعوا بالموسيقى والسوالف بهدوء.' },
+                    { name: 'afk-lounge', type: ChannelType.GuildVoice, topic: '🔕 مكان للأعضاء الغايبين مؤقتاً.' },
                 ]
             },
         ]
@@ -652,9 +653,13 @@ function buildProgressEmbed(status, percent, isReset) {
 
 // Embed النتيجة النهائية
 function buildSuccessEmbed(guild, results, isReset) {
+    const hasIssues = results.errors > 0;
+    const cleanupFailures = results.cleanupFailures || [];
     return new EmbedBuilder()
-        .setColor(C.gold)
-        .setTitle(isReset ? '✅ رجعنا جهّزنا السيرفر!' : '🚀 السيرفر صار جاهز!')
+        .setColor(hasIssues ? C.orange : C.gold)
+        .setTitle(isReset
+            ? hasIssues ? '⚠️ اكتملت إعادة التجهيز مع ملاحظات' : '✅ رجعنا جهّزنا السيرفر!'
+            : hasIssues ? '⚠️ اكتمل التجهيز مع ملاحظات' : '🚀 السيرفر صار جاهز!')
         .setDescription([
             '```ansi',
             '\u001b[1;32m══════════════════════════════════════\u001b[0m',
@@ -663,6 +668,7 @@ function buildSuccessEmbed(guild, results, isReset) {
             '```',
             `> 🏠 **السيرفر:** ${guild.name}`,
             `> 📅 **الوقت:** <t:${Math.floor(Date.now() / 1000)}:f>`,
+            ...(hasIssues ? ['', '> ⚠️ بعض الخطوات ما اكتملت؛ راجع تفاصيل المشاكل أدناه.'] : []),
         ].join('\n'))
         .addFields(
             { name: '📁 الأقسام',  value: `**${results.categories}** قسم`,  inline: true },
@@ -684,7 +690,12 @@ function buildSuccessEmbed(guild, results, isReset) {
                     '✅ نشر الأدلة تلقائياً ✨',
                 ].join('\n'),
                 inline: false,
-            }
+            },
+            ...(cleanupFailures.length > 0 ? [{
+                name: '⚠️ قنوات تعذر حذفها',
+                value: cleanupFailures.slice(0, 10).map(channel => `• ${channel}`).join('\n').slice(0, 1024),
+                inline: false,
+            }] : [])
         )
         .setThumbnail(guild.iconURL({ size: 256 }) || null)
         .setTimestamp()
@@ -695,7 +706,7 @@ function buildSuccessEmbed(guild, results, isReset) {
 async function buildServer(guild, progressMsg, isReset = false) {
     const structure = buildServerStructure(guild);
     const guildData = db.getGuildData(guild.id);
-    const results = { categories: 0, channels: 0, errors: 0 };
+    const results = { categories: 0, channels: 0, errors: 0, cleanupFailures: [] };
 
     // خريطة لحفظ مراجع القنوات المنشأة
     const channelRefs = {};
@@ -703,26 +714,7 @@ async function buildServer(guild, progressMsg, isReset = false) {
     // الخطوة 1: حذف البنية القديمة
     await progressMsg.edit({ embeds: [buildProgressEmbed('🗑️ دا أحذف البنية القديمة...', 5, isReset)] }).catch(() => {});
 
-    if (isReset) {
-        const currentChannel = progressMsg.channel;
-        const allChannels = guild.channels.cache;
-
-        // حذف قنوات نصية
-        for (const [, ch] of allChannels.filter(c => c.type === ChannelType.GuildText && c.id !== currentChannel.id)) {
-            await ch.delete('♻️ إعادة تفعيل').catch(() => {});
-            await _sleep(300);
-        }
-        // حذف قنوات صوتية
-        for (const [, ch] of allChannels.filter(c => c.type === ChannelType.GuildVoice)) {
-            await ch.delete('♻️ إعادة تفعيل').catch(() => {});
-            await _sleep(300);
-        }
-        // حذف الفئات
-        for (const [, cat] of allChannels.filter(c => c.type === ChannelType.GuildCategory)) {
-            await cat.delete('♻️ إعادة تفعيل').catch(() => {});
-            await _sleep(300);
-        }
-    }
+    if (isReset) await deleteExistingChannels(guild, progressMsg.channel, results);
 
     await progressMsg.edit({ embeds: [buildProgressEmbed('🏗️ دا أنشئ الرتب الأساسية...', 12, isReset)] }).catch(() => {});
 
@@ -872,6 +864,7 @@ async function buildServer(guild, progressMsg, isReset = false) {
                         guildData[chDef.dbKey] = channel.id;
                         channelRefs[chDef.dbKey] = channel;
                     }
+                    if (chDef.name === 'general-chat') channelRefs.completionChannel = channel;
 
                     // تسجيل مرجع للنشر لاحقاً
                     if (chDef.botPost) {
@@ -953,7 +946,43 @@ async function buildServer(guild, progressMsg, isReset = false) {
 
     await progressMsg.edit({ embeds: [buildProgressEmbed('✅ خلص تجهيز السيرفر!', 100, isReset)] }).catch(() => {});
 
-    return { results, channelRefs };
+    let sourceChannelDeleted = false;
+    if (isReset && progressMsg.channel) {
+        try {
+            await progressMsg.channel.delete('♻️ إعادة تفعيل');
+            sourceChannelDeleted = true;
+        } catch (error) {
+            results.errors++;
+            results.cleanupFailures.push(`${progressMsg.channel.name} (${progressMsg.channel.id})`);
+            appLogger.error(`[ServerSetup] تعذر حذف قناة تنفيذ إعادة التفعيل ${progressMsg.channel.id}:`, error.message);
+        }
+    }
+
+    return { results, channelRefs, sourceChannelDeleted };
+}
+
+async function deleteExistingChannels(guild, preservedChannel, results) {
+    const channelManager = guild.channels;
+    const channels = typeof channelManager.fetch === 'function'
+        ? await channelManager.fetch()
+        : channelManager.cache;
+    if (!channels || typeof channels.values !== 'function') {
+        throw new Error('تعذر جلب قنوات السيرفر؛ ألغيت إعادة التفعيل حتى ما تنبني بنية مكررة.');
+    }
+
+    const orderedChannels = [...channels.values()]
+        .filter(channel => channel?.id && channel.id !== preservedChannel?.id)
+        .sort((left, right) => Number(left.type === ChannelType.GuildCategory) - Number(right.type === ChannelType.GuildCategory));
+
+    for (const channel of orderedChannels) {
+        try {
+            await channel.delete('♻️ إعادة تفعيل');
+        } catch (error) {
+            results.errors++;
+            results.cleanupFailures.push(`${channel.name} (${channel.id})`);
+            appLogger.error(`[ServerSetup] تعذر حذف القناة القديمة ${channel.name} (${channel.id}):`, error.message);
+        }
+    }
 }
 
 // مساعد: تأخير
@@ -964,6 +993,7 @@ function _sleep(ms) {
 // تصدير الوحدة
 module.exports = {
     name: 'server-setup',
+    buildServerStructure,
     aliases: [
         'تفعيل-سيرفر',
         'اعداد-سيرفر',
@@ -986,12 +1016,8 @@ module.exports = {
         }
 
         // إصلاح isReset: نكتشف من اسم الأمر المُستخدَم أو من محتوى الرسالة
-        const usedCommand = message.content.slice(config.prefix.length).trim().split(/\s+/)[0].toLowerCase();
-        const resetKeywords = ['اعادةتفعيل', 'اعادة-تفعيل', 'reset-server', 'reset'];
         const isReset = options.isReset === true ||
-            resetKeywords.includes(usedCommand) ||
-            message.content.toLowerCase().includes('اعادة') ||
-            message.content.toLowerCase().includes('reset');
+            resolveSetupAction(message.content, config.prefix) === 'reset-server';
 
         // رسالة التأكيد بأزرار
         const confirmEmbed = new EmbedBuilder()
@@ -1057,13 +1083,18 @@ module.exports = {
                 components: []
             });
 
-            const { results } = await buildServer(message.guild, confirmMsg, isReset);
+            const { results, channelRefs, sourceChannelDeleted } = await buildServer(message.guild, confirmMsg, isReset);
 
             // رسالة النجاح
-            await confirmMsg.edit({
+            const resultMessage = {
                 embeds: [buildSuccessEmbed(message.guild, results, isReset)],
-                components: []
-            }).catch(() => {});
+                components: [],
+            };
+            if (sourceChannelDeleted && channelRefs.completionChannel) {
+                await channelRefs.completionChannel.send(resultMessage);
+            } else {
+                await confirmMsg.edit(resultMessage);
+            }
 
         } catch (err) {
             if (err.message?.includes('time')) {
@@ -1083,6 +1114,7 @@ module.exports = {
 
     // تصدير للاستخدام الخارجي
     buildServer,
+    deleteExistingChannels,
     postRules,
     postColorsGuide,
     postRoomsGuide,
