@@ -114,6 +114,9 @@ function buildColorSelectMenu() {
 async function setupColorChannel(guild, channel, oldChannelId = null) {
     try {
         const guildData = db.getGuildData(guild.id);
+        const embed = buildColorEmbed();
+        const rows = buildColorSelectMenu();
+        const payload = { embeds: [embed], components: rows };
 
         // 1. تنظيف القناة القديمة
         if (oldChannelId && oldChannelId !== channel.id) {
@@ -126,6 +129,17 @@ async function setupColorChannel(guild, channel, oldChannelId = null) {
                         if (oldMsg) await oldMsg.delete();
                     } catch {}
                 }
+            }
+        }
+
+        if (guildData.colorChannelId === channel.id && guildData.colorMessageId) {
+            try {
+                const currentPanel = await channel.messages.fetch(guildData.colorMessageId);
+                await currentPanel.edit(payload);
+                db.updateGuildData(guild.id, { colorChannelId: channel.id, colorMessageId: currentPanel.id });
+                return currentPanel;
+            } catch (error) {
+                if (error.code !== 10008) throw error;
             }
         }
 
@@ -147,13 +161,7 @@ async function setupColorChannel(guild, channel, oldChannelId = null) {
         }
 
         // 3. إرسال النظام الجديد
-        const embed = buildColorEmbed();
-        const rows = buildColorSelectMenu();
-
-        const sent = await channel.send({
-            embeds: [embed],
-            components: rows,
-        });
+        const sent = await channel.send(payload);
 
         // 4. حفظ Message ID
         db.updateGuildData(guild.id, {

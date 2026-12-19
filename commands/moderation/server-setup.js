@@ -10,7 +10,7 @@ const appLogger = require('../../utils/app-logger');
 
 const {
     EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
-    ChannelType, PermissionFlagsBits
+    ChannelType, PermissionFlagsBits, PermissionsBitField
 } = require('discord.js');
 const config = require('../../config');
 const db = require('../../utils/database');
@@ -250,6 +250,7 @@ function buildServerStructure(guild) {
             },
             {
                 name: '07・PRIVATE ROOMS',
+                aliases: ['🏠 الغرف المخصصة', 'الغرف المخصصة'],
                 dbKey: 'roomsCategoryId',
                 emoji: '🏠',
                 channels: [
@@ -344,14 +345,14 @@ function buildServerStructure(guild) {
                         topic: 'ادخل هنا حتى ينشئ لك البوت ردهة صوتية خاصة وينقلك إلها.',
                         dbKey: 'autoVoiceChannelId',
                     },
-                    { name: 'community-lounge-01', type: ChannelType.GuildVoice, topic: 'ردهة صوتية عامة للسوالف والتعارف.' },
-                    { name: 'community-lounge-02', type: ChannelType.GuildVoice, topic: 'ردهة إضافية للمجتمع إذا زاد الزحام.' },
-                    { name: 'among-us-voice', type: ChannelType.GuildVoice, topic: 'اجتمعوا هنا ونسّقوا جولة Among Us.' },
-                    { name: 'pubg-voice', type: ChannelType.GuildVoice, topic: 'ردهة فريق PUBG والتنسيق قبل اللعب.' },
-                    { name: 'call-of-duty-voice', type: ChannelType.GuildVoice, topic: 'تواصلوا ونسّقوا مباريات Call of Duty.' },
-                    { name: 'fortnite-voice', type: ChannelType.GuildVoice, topic: 'ردهة فريق Fortnite.' },
-                    { name: 'valorant-voice', type: ChannelType.GuildVoice, topic: 'نسّقوا اللعب والتواصل في Valorant.' },
-                    { name: 'mobile-legends-voice', type: ChannelType.GuildVoice, topic: 'ردهة فريق Mobile Legends.' },
+                    { name: 'community-lounge-01', aliases: ['general-voice-01'], type: ChannelType.GuildVoice, topic: 'ردهة صوتية عامة للسوالف والتعارف.' },
+                    { name: 'community-lounge-02', aliases: ['general-voice-02'], type: ChannelType.GuildVoice, topic: 'ردهة إضافية للمجتمع إذا زاد الزحام.' },
+                    { name: 'among-us-voice', aliases: ['voice-among-us'], type: ChannelType.GuildVoice, topic: 'اجتمعوا هنا ونسّقوا جولة Among Us.' },
+                    { name: 'pubg-voice', aliases: ['voice-pubg'], type: ChannelType.GuildVoice, topic: 'ردهة فريق PUBG والتنسيق قبل اللعب.' },
+                    { name: 'call-of-duty-voice', aliases: ['voice-call-of-duty'], type: ChannelType.GuildVoice, topic: 'تواصلوا ونسّقوا مباريات Call of Duty.' },
+                    { name: 'fortnite-voice', aliases: ['voice-fortnite'], type: ChannelType.GuildVoice, topic: 'ردهة فريق Fortnite.' },
+                    { name: 'valorant-voice', aliases: ['voice-valorant'], type: ChannelType.GuildVoice, topic: 'نسّقوا اللعب والتواصل في Valorant.' },
+                    { name: 'mobile-legends-voice', aliases: ['voice-mobile-legends'], type: ChannelType.GuildVoice, topic: 'ردهة فريق Mobile Legends.' },
                     { name: 'music-lounge', type: ChannelType.GuildVoice, topic: 'ردهة هادئة للموسيقى والسوالف.' },
                     { name: 'afk-lounge', type: ChannelType.GuildVoice, topic: 'مكان مؤقت للأعضاء الغايبين.' },
                 ]
@@ -360,15 +361,25 @@ function buildServerStructure(guild) {
     };
 }
 
+async function upsertBotMessage(channel, payload, title, guild) {
+    const botId = guild.client?.user?.id;
+    if (botId) {
+        const messages = await channel.messages.fetch({ limit: 100 });
+        const existing = messages.find(message =>
+            message.author.id === botId &&
+            message.embeds.some(embed => embed.title === title)
+        );
+        if (existing) {
+            await existing.edit(payload);
+            return existing;
+        }
+    }
+    return channel.send(payload);
+}
+
 // نشر القوانين
 async function postRules(guild, rulesChannel) {
     try {
-        // حذف الرسائل القديمة
-        const old = await rulesChannel.messages.fetch({ limit: 20 }).catch(() => null);
-        if (old && old.size > 0) {
-            await rulesChannel.bulkDelete(old).catch(() => {});
-        }
-
         // Embed القوانين الرئيسي
         const rulesEmbed = new EmbedBuilder()
             .setColor(C.gold)
@@ -413,8 +424,8 @@ async function postRules(guild, rulesChannel) {
             ].join('\n'))
             .setTimestamp();
 
-        await rulesChannel.send({ embeds: [rulesEmbed] });
-        await rulesChannel.send({ embeds: [acceptEmbed] });
+        await upsertBotMessage(rulesChannel, { embeds: [rulesEmbed] }, rulesEmbed.data.title, guild);
+        await upsertBotMessage(rulesChannel, { embeds: [acceptEmbed] }, acceptEmbed.data.title, guild);
         appLogger.info('[ServerSetup] تم نشر القوانين');
         return true;
     } catch (err) {
@@ -426,9 +437,6 @@ async function postRules(guild, rulesChannel) {
 // نشر شرح نظام الغرف
 async function postRoomsGuide(guild, roomsChannel) {
     try {
-        const old = await roomsChannel.messages.fetch({ limit: 10 }).catch(() => null);
-        if (old && old.size > 0) await roomsChannel.bulkDelete(old).catch(() => {});
-
         const embed = new EmbedBuilder()
             .setColor(C.purple)
             .setTitle('🏠 دليل الغرف الخاصة')
@@ -519,7 +527,7 @@ async function postRoomsGuide(guild, roomsChannel) {
             new ButtonBuilder().setCustomId('quickroom_custom').setLabel('🏠 غرفة خاصة').setStyle(ButtonStyle.Danger),
         );
 
-        await roomsChannel.send({ embeds: [embed], components: [row1, row2] });
+        await upsertBotMessage(roomsChannel, { embeds: [embed], components: [row1, row2] }, embed.data.title, guild);
         appLogger.info('[ServerSetup] تم نشر دليل الغرف');
         return true;
     } catch (err) {
@@ -543,9 +551,6 @@ async function postColorsGuide(guild, colorsChannel) {
 // نشر دليل البوت
 async function postBotGuide(guild, botChannel) {
     try {
-        const old = await botChannel.messages.fetch({ limit: 10 }).catch(() => null);
-        if (old && old.size > 0) await botChannel.bulkDelete(old).catch(() => {});
-
         const embed = new EmbedBuilder()
             .setColor(C.cyan)
             .setTitle('🤖 دليل البوت — إصدار 2060')
@@ -647,7 +652,7 @@ async function postBotGuide(guild, botChannel) {
             new ButtonBuilder().setCustomId('bot_guide_ai').setLabel('🧠 الذكاء').setStyle(ButtonStyle.Danger),
         );
 
-        await botChannel.send({ embeds: [embed], components: [row] });
+        await upsertBotMessage(botChannel, { embeds: [embed], components: [row] }, embed.data.title, guild);
         appLogger.info('[ServerSetup] تم نشر دليل البوت');
         return true;
     } catch (err) {
@@ -692,11 +697,25 @@ function buildSuccessEmbed(guild, results, isReset) {
             '```',
             `> 🏠 **السيرفر:** ${guild.name}`,
             `> 📅 **الوقت:** <t:${Math.floor(Date.now() / 1000)}:f>`,
+            ...(isReset ? [] : ['> 🔄 **تم فحص الموجود وإضافة الناقص بدون حذف القنوات.**']),
             ...(hasIssues ? ['', '> ⚠️ بعض الخطوات ما اكتملت؛ راجع تفاصيل المشاكل أدناه.'] : []),
         ].join('\n'))
         .addFields(
-            { name: '📁 الأقسام',  value: `**${results.categories}** قسم`,  inline: true },
-            { name: '📣 القنوات', value: `**${results.channels}** قناة`,   inline: true },
+            {
+                name: '📁 الأقسام',
+                value: `**${results.categories}** جديدة • **${results.existingCategories || 0}** موجودة`,
+                inline: true,
+            },
+            {
+                name: '📣 القنوات',
+                value: `**${results.channels}** جديدة • **${results.existingChannels || 0}** موجودة`,
+                inline: true,
+            },
+            {
+                name: '🔄 التحديثات',
+                value: `**${(results.categoriesUpdated || 0) + (results.channelsUpdated || 0)}** تحديث`,
+                inline: true,
+            },
             { name: '❌ المشاكل', value: `**${results.errors}** مشكلة`,      inline: true },
             {
                 name: '📋 شنو صار',
@@ -709,7 +728,7 @@ function buildSuccessEmbed(guild, results, isReset) {
                     '✅ نظام ألوان تفاعلي بالأزرار',
                     '✅ نظام غرف خاصة بالأزرار',
                     '✅ قنوات خاصة للإدارة',
-                    '✅ 10 قنوات صوتية',
+                    '✅ ردهات صوتية للألعاب والمجتمع + ردهة تلقائية',
                     '✅ نشر القوانين تلقائياً ✨',
                     '✅ نشر الأدلة تلقائياً ✨',
                 ].join('\n'),
@@ -729,12 +748,110 @@ function buildSuccessEmbed(guild, results, isReset) {
         .setFooter({ text: '🤖 بوت 2060 — كلشي جاهز للخدمة' });
 }
 
+function normalizeChannelName(name) {
+    return String(name || '').normalize('NFKC').toLowerCase().trim();
+}
+
+function findExistingChannel(channels, definition, type, guildData, parentId = null) {
+    const keys = [definition.dbKey, ...(Array.isArray(definition.dbKeys) ? definition.dbKeys : [])]
+        .filter(Boolean);
+    for (const key of keys) {
+        const savedChannel = guildData[key] ? channels.get(guildData[key]) : null;
+        if (savedChannel?.type === type) return savedChannel;
+    }
+
+    const names = new Set([definition.name, ...(definition.aliases || [])].map(normalizeChannelName));
+    const matches = [...channels.values()].filter(channel =>
+        channel.type === type && names.has(normalizeChannelName(channel.name))
+    );
+    matches.sort((a, b) => Number(b.parentId === parentId) - Number(a.parentId === parentId));
+    return matches[0] || null;
+}
+
+function getOverwriteOptions(overwrite) {
+    const options = {};
+    for (const permission of new PermissionsBitField(overwrite.allow || []).toArray()) {
+        options[permission] = true;
+    }
+    for (const permission of new PermissionsBitField(overwrite.deny || []).toArray()) {
+        options[permission] = false;
+    }
+    return options;
+}
+
+async function reconcilePermissionOverwrites(channel, overwrites, reason) {
+    const manager = channel.permissionOverwrites;
+    if (typeof manager?.edit !== 'function') return false;
+
+    let updated = false;
+    for (const overwrite of overwrites) {
+        const options = getOverwriteOptions(overwrite);
+        const current = manager.cache?.get(overwrite.id);
+        const alreadyMatches = current && Object.entries(options).every(([permission, allowed]) =>
+            allowed
+                ? current.allow.has(permission)
+                : current.deny.has(permission)
+        );
+        if (alreadyMatches) continue;
+
+        await manager.edit(overwrite.id, options, { reason });
+        updated = true;
+    }
+    return updated;
+}
+
+async function updateExistingChannel(channel, definition, parent, overwrites, results, kind) {
+    let updated = false;
+    const apply = async (label, action) => {
+        try {
+            const result = await action();
+            if (result) channel = result;
+            updated = true;
+        } catch (error) {
+            results.errors++;
+            appLogger.error(`[ServerSetup] تعذر تحديث ${label} (${channel.id}):`, error.message);
+        }
+    };
+
+    if (channel.name !== definition.name && typeof channel.setName === 'function') {
+        await apply(`اسم ${definition.name}`, () => channel.setName(definition.name, 'تحديث هيكل السيرفر'));
+    }
+    if (parent && channel.parentId !== parent.id && typeof channel.setParent === 'function') {
+        await apply(`قسم ${definition.name}`, () =>
+            channel.setParent(parent, { lockPermissions: false, reason: 'تحديث هيكل السيرفر' })
+        );
+    }
+    if (definition.topic && channel.topic !== definition.topic && typeof channel.setTopic === 'function') {
+        await apply(`وصف ${definition.name}`, () => channel.setTopic(definition.topic, 'تحديث وصف القناة'));
+    }
+    try {
+        if (await reconcilePermissionOverwrites(channel, overwrites, 'تحديث صلاحيات هيكل السيرفر')) {
+            updated = true;
+        }
+    } catch (error) {
+        results.errors++;
+        appLogger.error(`[ServerSetup] تعذر تحديث صلاحيات ${definition.name} (${channel.id}):`, error.message);
+    }
+
+    if (updated) results[`${kind}Updated`]++;
+    return channel;
+}
+
 // دالة البناء الرئيسية
 async function buildServer(guild, progressMsg, isReset = false) {
     const structure = buildServerStructure(guild);
     const guildData = db.getGuildData(guild.id);
     const hadWelcomeChannel = Boolean(guildData.welcomeChannel);
-    const results = { categories: 0, channels: 0, errors: 0, cleanupFailures: [] };
+    const results = {
+        categories: 0,
+        channels: 0,
+        categoriesUpdated: 0,
+        channelsUpdated: 0,
+        existingCategories: 0,
+        existingChannels: 0,
+        errors: 0,
+        cleanupFailures: [],
+    };
     const botMember = guild.members.me;
 
     // خريطة لحفظ مراجع القنوات المنشأة
@@ -810,14 +927,17 @@ async function buildServer(guild, progressMsg, isReset = false) {
     ];
     const totalCats = structure.categories.length;
     let progress = 15;
+    const channelCollection = !isReset && typeof guild.channels.fetch === 'function'
+        ? (await guild.channels.fetch()) || guild.channels.cache
+        : guild.channels.cache;
 
-    // الخطوة 3: إنشاء الفئات والقنوات
+    // الخطوة 3: استعادة الهيكل الموجود وإضافة الناقص
     for (let i = 0; i < structure.categories.length; i++) {
         const catDef = structure.categories[i];
         progress = 15 + Math.floor((i / totalCats) * 65);
 
         await progressMsg.edit({
-            embeds: [buildProgressEmbed(`🏗️ إنشاء: ${catDef.name}`, progress, isReset)]
+            embeds: [buildProgressEmbed(`🏗️ مراجعة: ${catDef.name}`, progress, isReset)]
         }).catch(() => {});
 
         try {
@@ -855,13 +975,33 @@ async function buildServer(guild, progressMsg, isReset = false) {
                 catPermissions.push({ id: botMember.id, allow: botChannelPermissions });
             }
 
-            const category = await guild.channels.create({
-                name: catDef.name,
-                type: ChannelType.GuildCategory,
-                permissionOverwrites: catPermissions,
-                reason: '⚙️ إعداد السيرفر',
-            });
-            results.categories++;
+            let category = findExistingChannel(
+                channelCollection,
+                catDef,
+                ChannelType.GuildCategory,
+                guildData
+            );
+            const categoryCreated = !category;
+            if (category) {
+                category = await updateExistingChannel(
+                    category,
+                    catDef,
+                    null,
+                    catPermissions,
+                    results,
+                    'categories'
+                );
+                results.existingCategories++;
+            } else {
+                category = await guild.channels.create({
+                    name: catDef.name,
+                    type: ChannelType.GuildCategory,
+                    permissionOverwrites: catPermissions,
+                    reason: '⚙️ إعداد السيرفر',
+                });
+                results.categories++;
+                channelCollection.set?.(category.id, category);
+            }
             if (catDef.dbKey) {
                 guildData[catDef.dbKey] = category.id;
                 channelRefs[catDef.dbKey] = category;
@@ -903,14 +1043,37 @@ async function buildServer(guild, progressMsg, isReset = false) {
                         chPermissions.push({ id: botMember.id, allow: botChannelPermissions });
                     }
 
-                    const channel = await guild.channels.create({
-                        name: chDef.name,
-                        type: chDef.type || ChannelType.GuildText,
-                        parent: category,
-                        topic: chDef.topic || null,
-                        permissionOverwrites: chPermissions,
-                        reason: '⚙️ إعداد السيرفر',
-                    });
+                    const channelType = chDef.type || ChannelType.GuildText;
+                    let channel = findExistingChannel(
+                        channelCollection,
+                        chDef,
+                        channelType,
+                        guildData,
+                        category.id
+                    );
+                    const channelCreated = !channel;
+                    if (channel) {
+                        channel = await updateExistingChannel(
+                            channel,
+                            chDef,
+                            category,
+                            chPermissions,
+                            results,
+                            'channels'
+                        );
+                        results.existingChannels++;
+                    } else {
+                        channel = await guild.channels.create({
+                            name: chDef.name,
+                            type: channelType,
+                            parent: category,
+                            topic: chDef.topic || null,
+                            permissionOverwrites: chPermissions,
+                            reason: '⚙️ إعداد السيرفر',
+                        });
+                        results.channels++;
+                        channelCollection.set?.(channel.id, channel);
+                    }
 
                     // حفظ معرف القنوات المهمة
                     const settingKeys = [
@@ -928,15 +1091,14 @@ async function buildServer(guild, progressMsg, isReset = false) {
                         channelRefs[`post_${chDef.botPost}`] = channel;
                     }
 
-                    results.channels++;
-                    await _sleep(350);
+                    if (channelCreated) await _sleep(350);
                 } catch (err) {
                     results.errors++;
                     appLogger.error(`[ServerSetup] فشل إنشاء ${chDef.name}:`, err.message);
                 }
             }
 
-            await _sleep(400);
+            if (categoryCreated) await _sleep(400);
         } catch (err) {
             results.errors++;
             appLogger.error(`[ServerSetup] فشل إنشاء فئة ${catDef.name}:`, err.message);
@@ -1092,7 +1254,7 @@ module.exports = {
         'بناء-سيرفر',
         'بناءسيرفر',
     ],
-    description: 'يرتّب السيرفر وقنواته بالكامل — تفعيل سيرفر',
+    description: 'يفحص هيكل السيرفر ويضيف الناقص؛ إعادة التفعيل تعيد البناء',
     permissions: [PermissionFlagsBits.Administrator],
     category: 'إدارة',
 
@@ -1114,12 +1276,12 @@ module.exports = {
             .setDescription([
                 isReset
                     ? '> **⚠️ راح تنحذف كل القنوات الحالية وينبني السيرفر من جديد!**'
-                    : '> **🚀 راح نرتّب هيكل السيرفر بالكامل!**',
+                    : '> **راح أفحص الهيكل الحالي، أضيف الناقص، وأحدث الموجود بدون حذف القنوات.**',
                 '',
                 '**📋 شنو راح يصير:**',
-                isReset ? '• 🗑️ تنحذف كل القنوات الحالية' : '• ✅ تنعمل قنوات جديدة',
-                '• 📁 تنعمل 10 أقسام مرتبة',
-                '• 🎮 تنعمل قنوات لـ 8 ألعاب وMobile Legends',
+                isReset ? '• 🗑️ تنحذف كل القنوات الحالية' : '• ✅ الموجود يبقى؛ تنضاف القنوات الناقصة فقط',
+                isReset ? '• 📁 تنعمل الأقسام والقنوات من جديد' : '• 🔄 تتحدث أسماء القنوات وأوصافها وصلاحياتها',
+                '• 🎮 تنجهز قنوات الألعاب والصوت التلقائي',
                 '• 💰 ينضاف نظام البنك والاقتصاد',
                 '• 📜 تننشر القوانين تلقائياً بقناتها',
                 '• 🏠 يننشر دليل الغرف ويا أزرار الإنشاء السريع',
